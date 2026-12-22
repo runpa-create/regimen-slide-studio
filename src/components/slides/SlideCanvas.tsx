@@ -1,0 +1,676 @@
+import React from 'react';
+import type {
+  AdverseEventTableSlide,
+  BadgeTablesSlide,
+  CriteriaListSlide,
+  DeckMetadata,
+  DesignTheme,
+  DoseMatrixSlide,
+  NotesAndTableSlide,
+  RegimenOverviewSlide,
+  RegimenSlide,
+} from '../../types/regimen';
+import { getFontMeta } from '../../data/themes';
+import { RichTextView } from '../RichTextView';
+import { InfusionScheduleView } from './InfusionScheduleView';
+import { FlowchartGuideView } from './FlowchartGuideView';
+
+interface SlideCanvasProps {
+  slide: RegimenSlide;
+  metadata: DeckMetadata;
+  theme: DesignTheme;
+  slideIndex: number;
+  totalSlides: number;
+  showGuides?: boolean;
+}
+
+export function getLogicalDimensions(aspectRatio: DesignTheme['aspectRatio']) {
+  return aspectRatio === '16:9'
+    ? { width: 1280, height: 720 }
+    : { width: 960, height: 720 };
+}
+
+export const SlideCanvas: React.FC<SlideCanvasProps> = ({
+  slide,
+  metadata,
+  theme,
+  slideIndex,
+  totalSlides,
+  showGuides = false,
+}) => {
+  const { width, height } = getLogicalDimensions(theme.aspectRatio);
+  const fontMeta = getFontMeta(theme.fontFamily);
+  const protocolNo = slide.protocolNumberOverride ?? metadata.protocolNumber;
+
+  const formattedTitle =
+    slide.hideTitleBrackets || !theme.titleBrackets
+      ? `${slide.title}${slide.titleSuffix ?? ''}`
+      : `【${slide.title}】${slide.titleSuffix ? `　${slide.titleSuffix}` : ''}`;
+
+  const showMainTitle =
+    slide.kind !== 'flowchart_guide' || !slide.diagramTitle;
+
+  return (
+    <div
+      className={`slide-canvas ${theme.aspectRatio === '16:9' ? 'ratio-16-9' : 'ratio-4-3'} ${
+        showGuides ? 'show-guides' : ''
+      }`}
+      style={
+        {
+          width: `${width}px`,
+          height: `${height}px`,
+          backgroundColor: theme.slideBg,
+          color: theme.textColor,
+          fontFamily: fontMeta.css,
+          '--title-size': `${Math.round(theme.titleSizePt * 1.333)}px`,
+          '--body-size': `${Math.round(theme.bodySizePt * 1.333)}px`,
+          '--border-color': theme.borderColor,
+          '--table-header-bg': theme.tableHeaderBg,
+          '--accent-red': theme.accentRed,
+          '--accent-blue': theme.accentBlue,
+          '--accent-green': theme.accentGreen,
+        } as React.CSSProperties
+      }
+    >
+      {/* Top header row: protocol number (left) + optional course badge (right) */}
+      {(theme.showProtocolNumber || slide.courseBadge) && (
+        <div className="slide-top-header-row">
+          {theme.showProtocolNumber ? (
+            <div
+              className="slide-protocol-header"
+              style={{ color: theme.protocolHeaderColor }}
+            >
+              {theme.headerPrefix}
+              {protocolNo}
+            </div>
+          ) : (
+            <div />
+          )}
+          {slide.courseBadge && (
+            <div
+              className="slide-course-badge"
+              style={{
+                borderColor: theme.protocolHeaderColor,
+                color: theme.protocolHeaderColor,
+                backgroundColor: theme.tableHeaderBg,
+              }}
+            >
+              {slide.courseBadge}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Main title */}
+      {showMainTitle && (
+        <h1 className="slide-main-title" style={{ color: theme.titleColor }}>
+          {formattedTitle}
+        </h1>
+      )}
+
+      {/* Body content */}
+      <div className="slide-body">
+        {slide.kind === 'regimen_overview' && (
+          <RegimenOverviewBody slide={slide} theme={theme} />
+        )}
+        {slide.kind === 'infusion_schedule' && (
+          <InfusionScheduleView slide={slide} theme={theme} />
+        )}
+        {slide.kind === 'criteria_list' && (
+          <CriteriaListBody slide={slide} theme={theme} />
+        )}
+        {slide.kind === 'badge_tables' && (
+          <BadgeTablesBody slide={slide} theme={theme} />
+        )}
+        {slide.kind === 'flowchart_guide' && (
+          <FlowchartGuideView slide={slide} theme={theme} />
+        )}
+        {slide.kind === 'adverse_event_table' && (
+          <AdverseEventTableBody slide={slide} theme={theme} />
+        )}
+        {slide.kind === 'notes_and_table' && (
+          <NotesAndTableBody slide={slide} theme={theme} />
+        )}
+        {slide.kind === 'dose_matrix' && (
+          <DoseMatrixBody slide={slide} theme={theme} />
+        )}
+      </div>
+
+      {/* Optional slide number */}
+      {theme.showSlideNumbers && (
+        <div className="slide-page-number">
+          {slideIndex + 1} / {totalSlides}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ==================== 1. Regimen Overview ==================== */
+/**
+ * Finds the start index of the trailing all-empty rest columns (if any).
+ * Works cleanly for both simple Day 1 regimens (["1", "・・・", "14"])
+ * and multi-day step-up regimens like Lunsumio (["1", "8", "15", "・・・", "21"]).
+ */
+export function computeTrailingRestStart(
+  scheduleDays: string[],
+  scheduleRows: RegimenOverviewSlide['scheduleRows'],
+  restLabel?: string
+): number {
+  if (!restLabel || !restLabel.trim() || scheduleDays.length < 2) return -1;
+  let lastMarkedCol = -1;
+  for (let c = 0; c < scheduleDays.length; c++) {
+    const hasAnyMark = scheduleRows.some(
+      (r) => Boolean(r.marks[c] && r.marks[c].trim())
+    );
+    if (hasAnyMark) lastMarkedCol = c;
+  }
+  const start = lastMarkedCol + 1;
+  // Need at least 1 trailing empty column after the last dosed day
+  return start >= 1 && start < scheduleDays.length ? start : -1;
+}
+
+const RegimenOverviewBody: React.FC<{
+  slide: RegimenOverviewSlide;
+  theme: DesignTheme;
+}> = ({ slide, theme }) => {
+  const totalDrugRows = slide.groups.reduce((s, g) => s + g.drugs.length, 0);
+  const isDense = totalDrugRows >= 6 || slide.groups.length >= 3;
+  const manyDays = slide.scheduleDays.length >= 5;
+  const restStartIdx = computeTrailingRestStart(
+    slide.scheduleDays,
+    slide.scheduleRows,
+    slide.restLabel
+  );
+  const restColSpan =
+    restStartIdx >= 0 ? slide.scheduleDays.length - restStartIdx : 0;
+
+  return (
+    <div className={`overview-layout ${isDense ? 'overview-dense' : ''}`}>
+      {/* Upper framed drug specification box */}
+      <div
+        className="overview-frame"
+        style={{ borderColor: theme.borderColor }}
+      >
+        {slide.groups.map((group, gi) => {
+          // Group consecutive drugs with identical names so e.g. フルオロウラシル spans both rows cleanly
+          const nameRowSpans: number[] = group.drugs.map(() => 1);
+          for (let i = 0; i < group.drugs.length; i++) {
+            if (nameRowSpans[i] === 0) continue;
+            let span = 1;
+            while (
+              i + span < group.drugs.length &&
+              group.drugs[i + span].name === group.drugs[i].name
+            ) {
+              nameRowSpans[i + span] = 0;
+              span++;
+            }
+            nameRowSpans[i] = span;
+          }
+
+          return (
+            <div
+              key={gi}
+              className={`overview-group ${gi > 0 ? 'overview-group-dashed' : ''}`}
+              style={
+                gi > 0 ? { borderTopColor: theme.borderColor } : undefined
+              }
+            >
+              <div className="overview-drugs-table-wrap">
+                <table className="overview-drugs-table">
+                  <tbody>
+                    {group.drugs.map((drug, di) => {
+                      const span = nameRowSpans[di];
+                      const hasRoute = Boolean(drug.route && drug.route.trim());
+                      return (
+                        <tr key={di}>
+                          {span > 0 && (
+                            <td
+                              rowSpan={span}
+                              className="overview-drug-name"
+                            >
+                              <RichTextView text={drug.name} theme={theme} />
+                            </td>
+                          )}
+                          <td className="overview-drug-dose">
+                            <RichTextView text={drug.dose} theme={theme} />
+                          </td>
+                          <td
+                            className="overview-drug-duration"
+                            colSpan={hasRoute ? 1 : 2}
+                          >
+                            <RichTextView text={drug.duration} theme={theme} />
+                          </td>
+                          {hasRoute && (
+                            <td className="overview-drug-route">
+                              <RichTextView text={drug.route} theme={theme} />
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Brace + dayLabel */}
+              <div className="overview-day-col">
+                {group.showBrace && group.drugs.length > 1 && (
+                  <svg
+                    className="overview-brace-svg"
+                    viewBox="0 0 26 160"
+                    preserveAspectRatio="none"
+                  >
+                    <path
+                      d="M 2 4 C 14 4, 14 14, 14 28 L 14 66 C 14 76, 20 80, 24 80 C 20 80, 14 84, 14 94 L 14 132 C 14 146, 14 156, 2 156"
+                      fill="none"
+                      stroke={theme.borderColor}
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                )}
+                <div className="overview-day-label">
+                  <RichTextView text={group.dayLabel} theme={theme} />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Lower course schedule table */}
+      <div className="overview-schedule-wrap">
+        <table
+          className={`overview-schedule-table ${manyDays ? 'schedule-many-days' : ''}`}
+          style={{ borderColor: theme.borderColor }}
+        >
+          <thead>
+            <tr>
+              <th
+                className="schedule-header-label"
+                style={{ borderColor: theme.borderColor }}
+              >
+                day
+              </th>
+              {slide.scheduleDays.map((day, di) => (
+                <th
+                  key={di}
+                  className="schedule-header-day"
+                  style={{ borderColor: theme.borderColor }}
+                >
+                  {day}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {slide.scheduleRows.map((row, ri) => (
+              <tr key={ri}>
+                <td
+                  className="schedule-row-label"
+                  style={{ borderColor: theme.borderColor }}
+                >
+                  {row.label}
+                </td>
+                {slide.scheduleDays.map((_, di) => {
+                  if (restStartIdx >= 0 && di >= restStartIdx) {
+                    if (ri === 0 && di === restStartIdx) {
+                      return (
+                        <td
+                          key={di}
+                          rowSpan={slide.scheduleRows.length}
+                          colSpan={restColSpan}
+                          className="schedule-rest-cell"
+                        >
+                          {slide.restLabel}
+                        </td>
+                      );
+                    }
+                    return null;
+                  }
+                  const mark = row.marks[di] ?? '';
+                  return (
+                    <td key={di} className="schedule-mark-cell">
+                      <RichTextView text={mark} theme={theme} />
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Footer note */}
+      {slide.footerNote && (
+        <div className="overview-footer-note">
+          <RichTextView text={slide.footerNote} theme={theme} />
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ==================== 3. Criteria List ==================== */
+const CriteriaListBody: React.FC<{
+  slide: CriteriaListSlide;
+  theme: DesignTheme;
+}> = ({ slide, theme }) => {
+  return (
+    <div className={`criteria-layout ${slide.compact ? 'criteria-compact' : ''}`}>
+      {slide.intro && (
+        <div className="criteria-intro">
+          <RichTextView text={slide.intro} theme={theme} />
+        </div>
+      )}
+      <div className="criteria-list">
+        {slide.items.map((item, idx) => (
+          <div key={idx} className="criteria-item">
+            <div className="criteria-num">
+              {item.number ?? `${idx + 1}.`}
+            </div>
+            <div className="criteria-text-wrap">
+              <div className="criteria-text">
+                <RichTextView text={item.text} theme={theme} />
+              </div>
+              {item.subCriteria && item.subCriteria.length > 0 && (
+                <div className="criteria-sub-grid">
+                  {item.subCriteria.map((sub, si) => (
+                    <React.Fragment key={si}>
+                      <div className="criteria-sub-label">{sub.label}</div>
+                      <div className="criteria-sub-colon">：</div>
+                      <div className="criteria-sub-value">
+                        <RichTextView text={sub.value} theme={theme} />
+                      </div>
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ==================== 4. Badge Tables ==================== */
+const BadgeTablesBody: React.FC<{
+  slide: BadgeTablesSlide;
+  theme: DesignTheme;
+}> = ({ slide, theme }) => {
+  return (
+    <div className="badge-tables-layout">
+      {slide.sections.map((sec, si) => (
+        <div key={si} className="badge-table-section">
+          <div
+            className="drug-badge"
+            style={{
+              borderColor: theme.badgeBorderColor,
+              color: theme.badgeTextColor,
+            }}
+          >
+            {sec.badgeLabel}
+          </div>
+          <table
+            className="protocol-table"
+            style={{ borderColor: theme.borderColor }}
+          >
+            <colgroup>
+              {sec.columns.map((_, ci) => (
+                <col
+                  key={ci}
+                  style={{
+                    width: sec.colWidthsPct?.[ci]
+                      ? `${sec.colWidthsPct[ci]}%`
+                      : undefined,
+                  }}
+                />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                {sec.columns.map((col, ci) => (
+                  <th
+                    key={ci}
+                    style={{
+                      backgroundColor: theme.tableHeaderBg,
+                      borderColor: theme.borderColor,
+                    }}
+                  >
+                    {col}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sec.rows.map((row, ri) => (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td
+                      key={ci}
+                      className={ci === 0 ? 'cell-center-bold' : 'cell-left-bold'}
+                      style={{ borderColor: theme.borderColor }}
+                    >
+                      <RichTextView text={cell} theme={theme} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+/* ==================== 6. Adverse Event Table ==================== */
+const AdverseEventTableBody: React.FC<{
+  slide: AdverseEventTableSlide;
+  theme: DesignTheme;
+}> = ({ slide, theme }) => {
+  return (
+    <div className={`ae-table-layout ${slide.dense ? 'ae-dense' : ''}`}>
+      {slide.sections.map((sec, si) => {
+        const hasSub = Boolean(sec.hasSubConditionCol);
+        const totalCols = hasSub ? 3 : 2;
+        const widths =
+          sec.colWidthsPct ?? (hasSub ? [22, 22, 56] : [28, 72]);
+
+        return (
+          <table
+            key={si}
+            className={`protocol-table ae-table ${si > 0 ? 'ae-table-attached' : ''}`}
+            style={{ borderColor: theme.borderColor }}
+          >
+            <colgroup>
+              {widths.map((w, wi) => (
+                <col key={wi} style={{ width: `${w}%` }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                <th
+                  colSpan={totalCols}
+                  className="ae-section-banner"
+                  style={{
+                    backgroundColor: theme.tableHeaderBg,
+                    borderColor: theme.borderColor,
+                  }}
+                >
+                  {sec.sectionTitle}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {sec.rows.map((row, ri) => {
+                const firstSpan = row.firstColRowSpan ?? 1;
+                const actionSpan = row.actionColRowSpan ?? 1;
+                const mergeFirstTwo =
+                  hasSub && (!row.subCondition || row.subCondition.trim() === '');
+
+                return (
+                  <tr key={ri}>
+                    {firstSpan > 0 && (
+                      <td
+                        rowSpan={firstSpan}
+                        colSpan={mergeFirstTwo ? 2 : 1}
+                        className="ae-cond-cell"
+                        style={{ borderColor: theme.borderColor }}
+                      >
+                        <RichTextView text={row.gradeOrCondition} theme={theme} />
+                      </td>
+                    )}
+                    {hasSub && !mergeFirstTwo && (
+                      <td
+                        className="ae-subcond-cell"
+                        style={{ borderColor: theme.borderColor }}
+                      >
+                        <RichTextView text={row.subCondition ?? ''} theme={theme} />
+                      </td>
+                    )}
+                    {actionSpan > 0 && (
+                      <td
+                        rowSpan={actionSpan}
+                        className="ae-action-cell"
+                        style={{ borderColor: theme.borderColor }}
+                      >
+                        <RichTextView text={row.action} theme={theme} />
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        );
+      })}
+    </div>
+  );
+};
+
+/* ==================== 7. Notes & Table ==================== */
+const NotesAndTableBody: React.FC<{
+  slide: NotesAndTableSlide;
+  theme: DesignTheme;
+}> = ({ slide, theme }) => {
+  return (
+    <div className="notes-table-layout">
+      <div className="notes-block">
+        {slide.notes.map((note, idx) => (
+          <div key={idx} className="notes-line">
+            <RichTextView text={note} theme={theme} />
+          </div>
+        ))}
+      </div>
+
+      <table
+        className="protocol-table notes-table"
+        style={{ borderColor: theme.borderColor }}
+      >
+        <colgroup>
+          {slide.columns.map((_, ci) => (
+            <col
+              key={ci}
+              style={{
+                width: slide.colWidthsPct?.[ci]
+                  ? `${slide.colWidthsPct[ci]}%`
+                  : undefined,
+              }}
+            />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            {slide.columns.map((col, ci) => (
+              <th
+                key={ci}
+                style={{
+                  backgroundColor: theme.tableHeaderBg,
+                  borderColor: theme.borderColor,
+                }}
+              >
+                <RichTextView text={col} theme={theme} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {slide.rows.map((row, ri) => (
+            <tr key={ri}>
+              {row.cells.map((cell, ci) => {
+                const span = row.rowSpans?.[ci] ?? 1;
+                if (span === 0) return null;
+                return (
+                  <td
+                    key={ci}
+                    rowSpan={span}
+                    className={ci === 0 ? 'cell-center-bold' : 'cell-left-bold'}
+                    style={{ borderColor: theme.borderColor }}
+                  >
+                    <RichTextView text={cell} theme={theme} />
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+/* ==================== 8. Dose Matrix ==================== */
+const DoseMatrixBody: React.FC<{
+  slide: DoseMatrixSlide;
+  theme: DesignTheme;
+}> = ({ slide, theme }) => {
+  return (
+    <div className="dose-matrix-layout">
+      <table
+        className="protocol-table dose-matrix-table"
+        style={{ borderColor: theme.borderColor }}
+      >
+        <thead>
+          <tr>
+            {slide.columns.map((col, ci) => (
+              <th
+                key={ci}
+                className="dose-matrix-th"
+                style={{ borderColor: theme.borderColor }}
+              >
+                <RichTextView text={col} theme={theme} />
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {slide.rows.map((row, ri) => (
+            <tr key={ri}>
+              {row.map((cell, ci) => (
+                <td
+                  key={ci}
+                  className="dose-matrix-td"
+                  style={{ borderColor: theme.borderColor }}
+                >
+                  <RichTextView text={cell} theme={theme} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {slide.unitLabel && (
+        <div className="dose-matrix-unit">{slide.unitLabel}</div>
+      )}
+      {slide.footnote && (
+        <div className="dose-matrix-footnote">
+          <RichTextView text={slide.footnote} theme={theme} />
+        </div>
+      )}
+    </div>
+  );
+};

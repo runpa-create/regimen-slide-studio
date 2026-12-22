@@ -1,0 +1,1051 @@
+/* =====================================================================
+   Slide Canvas — Fixed logical coordinates (960x720 for 4:3, 1280x720 for 16:9)
+   1:1 synchronized with PPTX export layout (96 DPI -> 10"x7.5" / 13.333"x7.5")
+   ===================================================================== */
+
+.slide-canvas {
+  position: relative;
+  box-sizing: border-box;
+  padding: 16px 34px 26px 34px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: text;
+  line-height: 1.38;
+  -webkit-font-smoothing: antialiased;
+}
+
+.slide-canvas.show-guides::after {
+  content: '';
+  position: absolute;
+  inset: 16px 34px 26px 34px;
+  border: 1px dashed rgba(37, 99, 235, 0.35);
+  pointer-events: none;
+}
+
+.slide-top-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+.slide-protocol-header {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.slide-course-badge {
+  border: 2.5px solid;
+  border-radius: 6px;
+  padding: 2px 14px;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.slide-main-title {
+  margin: 0 0 14px 16px;
+  font-size: var(--title-size, 34px);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slide-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.slide-page-number {
+  position: absolute;
+  right: 24px;
+  bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+/* ==================== 1. Regimen Overview ==================== */
+.overview-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.overview-frame {
+  border: 2.5px solid var(--border-color);
+  padding: 16px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.overview-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.overview-group-dashed {
+  border-top: 2.5px dashed var(--border-color);
+  padding-top: 14px;
+}
+
+.overview-drugs-table-wrap {
+  flex: 1;
+}
+
+.overview-drugs-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.overview-drugs-table td {
+  padding: 7px 8px;
+  font-size: 24px;
+  font-weight: 800;
+  vertical-align: middle;
+  line-height: 1.3;
+}
+
+.overview-drug-name {
+  width: 32%;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.overview-drug-dose {
+  width: 21%;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.overview-drug-duration {
+  width: 28%;
+  text-align: center;
+}
+
+.overview-drug-route {
+  width: 19%;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.overview-day-col {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 105px;
+  justify-content: flex-end;
+}
+
+.overview-brace-svg {
+  width: 22px;
+  height: 170px;
+  flex-shrink: 0;
+}
+
+.overview-day-label {
+  font-size: 25px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.overview-schedule-wrap {
+  padding: 0 18px;
+}
+
+.overview-schedule-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-bottom: 2.5px solid var(--border-color);
+}
+
+.overview-schedule-table th,
+.overview-schedule-table td {
+  font-size: 24px;
+  font-weight: 800;
+  text-align: center;
+  padding: 10px 12px;
+}
+
+.overview-schedule-table thead th {
+  border-bottom: 2.5px solid var(--border-color);
+}
+
+.schedule-header-label,
+.schedule-row-label {
+  width: 31%;
+  border-right: 2.5px solid var(--border-color);
+}
+
+.schedule-mark-cell {
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.schedule-rest-cell {
+  font-size: 25px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.overview-footer-note {
+  font-size: 24px;
+  font-weight: 800;
+  padding: 2px 4px;
+}
+
+/* Dense overview (3+ drug groups / step-up dosing like Cycle 1 day 1, 8, 15) */
+.overview-dense {
+  gap: 10px;
+}
+
+.overview-dense .overview-frame {
+  padding: 10px 16px;
+  gap: 8px;
+}
+
+.overview-dense .overview-group-dashed {
+  padding-top: 8px;
+}
+
+.overview-dense .overview-drugs-table td {
+  padding: 4px 6px;
+  font-size: 19.5px;
+  line-height: 1.25;
+}
+
+.overview-dense .overview-day-label {
+  font-size: 20px;
+}
+
+.overview-dense .overview-brace-svg {
+  height: 110px;
+}
+
+.overview-dense .overview-footer-note {
+  font-size: 20px;
+}
+
+.schedule-many-days th,
+.schedule-many-days td {
+  font-size: 19px;
+  padding: 7px 6px;
+}
+
+.schedule-many-days .schedule-header-label,
+.schedule-many-days .schedule-row-label {
+  width: 24%;
+}
+
+.schedule-many-days .schedule-mark-cell {
+  font-size: 17.5px;
+  line-height: 1.2;
+}
+
+.schedule-many-days .schedule-rest-cell {
+  font-size: 20px;
+}
+
+/* ==================== 2. Infusion Schedule ==================== */
+.infusion-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.infusion-upper {
+  display: grid;
+  grid-template-columns: 48% 52%;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.infusion-left-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.infusion-callout {
+  padding: 6px 12px;
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.28;
+  margin-bottom: 8px;
+}
+
+.infusion-rp-chain {
+  display: flex;
+  flex-direction: column;
+}
+
+.infusion-box {
+  border: 2.2px solid var(--border-color);
+  padding: 5px 10px;
+  background: #ffffff;
+}
+
+.infusion-box-line {
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.infusion-arrow-center {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  line-height: 0;
+}
+
+.infusion-arrow-svg {
+  display: block;
+}
+
+.infusion-notes-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 6px 4px 10px;
+  gap: 10px;
+}
+
+.infusion-notes-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.infusion-side-note {
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.38;
+}
+
+.infusion-parallel-heading {
+  font-size: 17.5px;
+  font-weight: 800;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.infusion-parallel-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.infusion-parallel-inline-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 6px 4px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.infusion-parallel-grid {
+  display: grid;
+  grid-template-columns: 44% 11% 45%;
+  align-items: stretch;
+}
+
+.infusion-parallel-left {
+  display: flex;
+  flex-direction: column;
+}
+
+.infusion-parallel-connector {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 8px;
+}
+
+.infusion-parallel-label {
+  font-size: 17.5px;
+  font-weight: 800;
+  margin-bottom: 2px;
+}
+
+.infusion-parallel-right {
+  display: flex;
+  flex-direction: column;
+}
+
+.infusion-merge-stem {
+  flex: 1;
+  min-height: 36px;
+  width: 125%;
+  display: flex;
+  align-items: stretch;
+}
+
+.infusion-merge-stem.infusion-merge-tall {
+  min-height: 54px;
+}
+
+.infusion-merge-svg {
+  width: 100%;
+  height: 100%;
+  min-height: 36px;
+  display: block;
+}
+
+.infusion-lower-single-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.infusion-lower-single-col {
+  width: 48%;
+}
+
+.infusion-lower-arrow-row {
+  width: 48%;
+}
+
+.infusion-bottom-row {
+  display: grid;
+  grid-template-columns: 56% 44%;
+  gap: 16px;
+  align-items: center;
+}
+
+.infusion-bottom-fallback {
+  margin-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.infusion-box-final .infusion-box-line {
+  font-size: 15px;
+  line-height: 1.28;
+}
+
+.infusion-callout-bottom {
+  font-size: 16.5px;
+  padding: 9px 12px;
+  margin-bottom: 0;
+}
+
+/* Auto-compact modes when regimen has 6–8+ Rps */
+.infusion-compact .infusion-callout {
+  padding: 4px 10px;
+  font-size: 14.5px;
+  margin-bottom: 5px;
+}
+
+.infusion-compact .infusion-box {
+  padding: 4px 8px;
+}
+
+.infusion-compact .infusion-box-line {
+  font-size: 13.5px;
+  line-height: 1.24;
+}
+
+.infusion-compact .infusion-side-note {
+  font-size: 14px;
+}
+
+.infusion-compact .infusion-parallel-heading,
+.infusion-compact .infusion-parallel-label {
+  font-size: 15px;
+}
+
+.infusion-compact .infusion-merge-stem {
+  min-height: 28px;
+}
+
+.infusion-compact .infusion-merge-stem.infusion-merge-tall {
+  min-height: 40px;
+}
+
+.infusion-ultra .infusion-callout {
+  padding: 3px 8px;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.infusion-ultra .infusion-box {
+  padding: 3px 7px;
+  border-width: 1.8px;
+}
+
+.infusion-ultra .infusion-box-line {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.infusion-ultra .infusion-side-note {
+  font-size: 12.5px;
+}
+
+.infusion-ultra .infusion-parallel-heading,
+.infusion-ultra .infusion-parallel-label {
+  font-size: 13.5px;
+}
+
+.infusion-ultra .infusion-merge-stem,
+.infusion-ultra .infusion-merge-stem.infusion-merge-tall {
+  min-height: 24px;
+}
+
+/* ==================== 3. Criteria List ==================== */
+.criteria-layout {
+  padding: 4px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.criteria-intro {
+  font-size: 19px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.criteria-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.criteria-compact .criteria-list {
+  gap: 5px;
+}
+
+.criteria-item {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  align-items: start;
+  font-size: 18.5px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.criteria-compact .criteria-item {
+  font-size: 17px;
+  line-height: 1.36;
+}
+
+.criteria-num {
+  font-weight: 800;
+}
+
+.criteria-sub-grid {
+  margin-top: 6px;
+  margin-left: 28px;
+  display: grid;
+  grid-template-columns: 220px 20px 1fr;
+  row-gap: 3px;
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.38;
+}
+
+.criteria-sub-colon {
+  text-align: center;
+}
+
+/* ==================== 4. Badge Tables ==================== */
+.badge-tables-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-top: 4px;
+}
+
+.badge-table-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.drug-badge {
+  border: 3px solid;
+  padding: 5px 24px;
+  font-size: 24px;
+  font-weight: 800;
+  min-width: 170px;
+  text-align: center;
+  line-height: 1.25;
+}
+
+/* Shared Protocol Table */
+.protocol-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1.5px solid var(--border-color);
+}
+
+.protocol-table th,
+.protocol-table td {
+  border: 1.5px solid var(--border-color);
+  padding: 9px 12px;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+.protocol-table th {
+  text-align: center;
+}
+
+.cell-center-bold {
+  text-align: center;
+  font-weight: 800;
+}
+
+.cell-left-bold {
+  text-align: left;
+  font-weight: 800;
+}
+
+/* ==================== 5. Flowchart Guide (Slide 6) ==================== */
+.flowchart-structured-layout,
+.flowchart-image-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+}
+
+.flowchart-diagram-title {
+  font-size: 18px;
+  font-weight: 800;
+  text-align: center;
+  margin-bottom: 2px;
+}
+
+.flowchart-card {
+  width: 92%;
+  background: #f4f2ea;
+  border-radius: 10px;
+  padding: 12px 18px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flowchart-dark-bar {
+  background: #3d4f5f;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  padding: 5px 10px;
+  border-radius: 3px;
+}
+
+.flowchart-dark-bar-sm {
+  font-size: 13.5px;
+  padding: 4px 8px;
+}
+
+.flowchart-top-branches {
+  display: grid;
+  grid-template-columns: 24% 52% 24%;
+  gap: 10px;
+  align-items: start;
+}
+
+.flowchart-branch-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.flowchart-cond-pill {
+  background: #ffffff;
+  border: 2px solid #475569;
+  border-radius: 3px;
+  padding: 4px 18px;
+  font-size: 13.5px;
+  font-weight: 700;
+  min-width: 104px;
+  text-align: center;
+}
+
+.flowchart-v-arrow {
+  color: #475569;
+  font-size: 16px;
+  line-height: 1.1;
+  margin: 2px 0;
+}
+
+.flowchart-v-arrow-sm {
+  color: #475569;
+  font-size: 13px;
+  line-height: 1;
+  margin: 1px 0;
+}
+
+.flowchart-prompt-box {
+  background: #ffffff;
+  border: 1.5px solid #94a3b8;
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c2410c;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.flowchart-subactions {
+  display: flex;
+  gap: 18px;
+  justify-content: center;
+}
+
+.flowchart-subaction-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.flowchart-action-box {
+  padding: 5px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: 2px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.flowchart-action-box.tone-action {
+  background: #c84b24;
+  color: #ffffff;
+}
+
+.flowchart-action-box.tone-neutral {
+  background: #ffffff;
+  border: 1.5px solid #475569;
+  color: #1e293b;
+}
+
+.flowchart-action-box.tone-stop {
+  background: #e2e8f0;
+  border: 2px solid #475569;
+  color: #1e293b;
+}
+
+.flowchart-long-arrow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 98px;
+}
+
+.flowchart-long-stem {
+  width: 4px;
+  flex: 1;
+  background: #475569;
+}
+
+.flowchart-lower-grid {
+  display: grid;
+  grid-template-columns: 30% 70%;
+  gap: 14px;
+  align-items: start;
+}
+
+.flowchart-mini-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+.flowchart-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  font-size: 11.5px;
+}
+
+.flowchart-mini-table th {
+  background: #c84b24;
+  color: #ffffff;
+  border: 1px solid #334155;
+  padding: 4px 5px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.flowchart-mini-table td {
+  border: 1px solid #334155;
+  padding: 4px 6px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.flowchart-quant-area {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flowchart-quant-desc {
+  background: #ffffff;
+  border: 1.5px solid #94a3b8;
+  border-radius: 3px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: center;
+  color: #334155;
+}
+
+.flowchart-outcomes-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.flowchart-outcome-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.flowchart-quant-cond {
+  width: 100%;
+  min-height: 44px;
+  background: #ffffff;
+  border: 2px solid #475569;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 6px;
+  line-height: 1.25;
+}
+
+.flowchart-outcome-box {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 4px 6px;
+  line-height: 1.25;
+  border-radius: 2px;
+}
+
+.flowchart-outcome-box.tone-action {
+  background: #c84b24;
+  color: #ffffff;
+}
+
+.flowchart-outcome-box.tone-warn {
+  background: #ffffff;
+  border: 2px solid #c84b24;
+  color: #1e293b;
+}
+
+.flowchart-outcome-box.tone-stop {
+  background: #e2e8f0;
+  border: 2px solid #475569;
+  color: #1e293b;
+}
+
+.flowchart-bottom-alert {
+  text-align: center;
+  font-size: 16px;
+  font-weight: 800;
+  color: #c84b24;
+  padding-top: 2px;
+}
+
+.flowchart-ref-box {
+  width: 92%;
+  background: #f4f2ea;
+  border-radius: 6px;
+  padding: 9px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flowchart-ref-title {
+  border: 1px dashed #64748b;
+  padding: 2px 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 2px;
+}
+
+.flowchart-ref-line {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  line-height: 1.38;
+}
+
+.flowchart-image-frame {
+  width: 94%;
+  flex: 1;
+  min-height: 0;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #fafafa;
+  padding: 8px;
+}
+
+.flowchart-uploaded-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.flowchart-image-placeholder {
+  color: #64748b;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  padding: 24px;
+}
+
+.flowchart-image-caption {
+  font-size: 14px;
+  font-weight: 700;
+  color: #334155;
+}
+
+/* ==================== 6. Adverse Event Table ==================== */
+.ae-table-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.ae-table {
+  width: 100%;
+}
+
+.ae-table-attached {
+  border-top: none;
+}
+
+.ae-table-attached thead tr:first-child th {
+  border-top: none;
+}
+
+.ae-section-banner {
+  text-align: left !important;
+  font-size: 18px !important;
+  padding: 6px 10px !important;
+}
+
+.ae-cond-cell,
+.ae-subcond-cell,
+.ae-action-cell {
+  vertical-align: top !important;
+  text-align: left;
+}
+
+.ae-table td {
+  font-size: 20px;
+  padding: 10px 12px;
+  line-height: 1.38;
+}
+
+.ae-dense .ae-section-banner {
+  font-size: 15.5px !important;
+  padding: 4px 10px !important;
+}
+
+.ae-dense .ae-table td {
+  font-size: 14.5px;
+  padding: 6px 9px;
+  line-height: 1.36;
+}
+
+/* ==================== 7. Notes & Table ==================== */
+.notes-table-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 6px 14px 0;
+}
+
+.notes-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.notes-line {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.notes-table th,
+.notes-table td {
+  font-size: 19px;
+  padding: 12px 14px;
+}
+
+/* ==================== 8. Dose Matrix ==================== */
+.dose-matrix-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 18px;
+}
+
+.dose-matrix-table th,
+.dose-matrix-table td {
+  font-size: 21px;
+  padding: 18px 10px;
+  text-align: center;
+  background: #ffffff;
+}
+
+.dose-matrix-unit {
+  text-align: right;
+  font-size: 21px;
+  font-weight: 800;
+  padding-right: 6px;
+}
+
+.dose-matrix-footnote {
+  font-size: 16px;
+  font-weight: 700;
+}
