@@ -8,9 +8,15 @@ export const FONT_FAMILY_OPTIONS: {
 }[] = [
   {
     key: 'meiryo',
-    label: 'メイリオ / 標準ゴシック（サンプル準拠）',
+    label: 'メイリオ / 標準ゴシック（推奨）',
     css: '"Meiryo", "BIZ UDPGothic", "Noto Sans JP", "Hiragino Kaku Gothic ProN", sans-serif',
     pptx: 'Meiryo',
+  },
+  {
+    key: 'ms-pgothic',
+    label: 'ＭＳ Ｐゴシック（院内既存65件の標準書体）',
+    css: '"MS PGothic", "ＭＳ Ｐゴシック", "Meiryo", sans-serif',
+    pptx: 'ＭＳ Ｐゴシック',
   },
   {
     key: 'biz-udpgothic',
@@ -39,14 +45,14 @@ export function getFontMeta(key: FontFamilyKey) {
 export const THEME_PRESETS: DesignTheme[] = [
   {
     id: 'hospital-standard',
-    name: '標準プロトコール（サンプル準拠）',
+    name: '標準プロトコール（院内65件準拠）',
     aspectRatio: '4:3',
     fontFamily: 'meiryo',
     protocolHeaderColor: '#008B8B',
     titleColor: '#111111',
     textColor: '#111111',
     tableHeaderBg: '#CCFFFF',
-    calloutBg: '#B8F5B0',
+    calloutBg: '#C0FFB7',
     badgeBorderColor: '#1E3AF0',
     badgeTextColor: '#1E3AF0',
     accentRed: '#DC2626',

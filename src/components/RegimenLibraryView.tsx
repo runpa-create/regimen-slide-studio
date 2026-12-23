@@ -1,0 +1,310 @@
+import React, { useMemo, useState } from 'react';
+import {
+  REGIMEN_CATEGORIES,
+  STATUS_META,
+  type RegimenCategory,
+  type RegimenRecord,
+  type RegimenStatus,
+  type UserProfile,
+} from '../services/regimenRepository';
+import { SAMPLE_DECK_LIBRARY } from '../data/hospitalStandards';
+import { IconCopy, IconEdit, IconPlus, IconTrash } from './Icons';
+
+interface RegimenLibraryViewProps {
+  records: RegimenRecord[];
+  activeRecordId: string | null;
+  loading: boolean;
+  isCloud: boolean;
+  profile: UserProfile | null;
+  onOpenRecord: (rec: RegimenRecord) => void;
+  onCreateFromTemplate: (templateId: string) => void;
+  onDuplicateRecord: (rec: RegimenRecord) => void;
+  onDeleteRecord: (rec: RegimenRecord) => void;
+  onOpenHistory: (rec: RegimenRecord) => void;
+  onRefresh: () => void;
+}
+
+export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
+  records,
+  activeRecordId,
+  loading,
+  isCloud,
+  profile,
+  onOpenRecord,
+  onCreateFromTemplate,
+  onDuplicateRecord,
+  onDeleteRecord,
+  onOpenHistory,
+  onRefresh,
+}) => {
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | RegimenCategory>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | RegimenStatus>('all');
+  const [showNewMenu, setShowNewMenu] = useState(false);
+
+  const canEdit = !isCloud || profile?.role === 'admin' || profile?.role === 'editor';
+  const canDelete = !isCloud || profile?.role === 'admin';
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return records.filter((r) => {
+      if (categoryFilter !== 'all' && r.category !== categoryFilter) return false;
+      if (statusFilter !== 'all' && r.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        r.protocolNumber.toLowerCase().includes(q) ||
+        r.regimenName.toLowerCase().includes(q) ||
+        r.cancerType.toLowerCase().includes(q) ||
+        r.sourceDocument.toLowerCase().includes(q)
+      );
+    });
+  }, [records, search, categoryFilter, statusFilter]);
+
+  const counts = useMemo(() => {
+    return {
+      total: records.length,
+      approved: records.filter((r) => r.status === 'approved').length,
+      review: records.filter((r) => r.status === 'review').length,
+      draft: records.filter((r) => r.status === 'draft').length,
+    };
+  }, [records]);
+
+  const formatDate = (iso: string) => {
+    try {
+      const d = new Date(iso);
+      return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(
+        d.getDate()
+      ).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(
+        d.getMinutes()
+      ).padStart(2, '0')}`;
+    } catch {
+      return iso;
+    }
+  };
+
+  return (
+    <div className="library-shell">
+      <div className="library-container">
+        {/* Top summary cards */}
+        <div className="library-header-row">
+          <div>
+            <h1 className="library-title">院内レジメン管理一覧</h1>
+            <p className="library-subtitle">
+              {isCloud
+                ? 'Supabase（PostgreSQL + RLS）でチーム共有・バージョン管理中'
+                : 'ローカル保存モード（Vercel + Supabase 環境変数を設定すると自動でクラウド共有へ切替）'}
+            </p>
+          </div>
+
+          <div className="library-head-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onRefresh}
+              disabled={loading}
+            >
+              {loading ? '読込中...' : '再読込'}
+            </button>
+            {canEdit && (
+              <div className="new-regimen-dropdown-wrap">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setShowNewMenu((v) => !v)}
+                >
+                  <IconPlus size={15} />
+                  <span>新規レジメン作成</span>
+                </button>
+                {showNewMenu && (
+                  <div
+                    className="new-regimen-menu"
+                    onMouseLeave={() => setShowNewMenu(false)}
+                  >
+                    <div className="new-regimen-menu-title">
+                      ベースにする院内テンプレートを選択
+                    </div>
+                    {SAMPLE_DECK_LIBRARY.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          setShowNewMenu(false);
+                          onCreateFromTemplate(tpl.id);
+                        }}
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* KPI summary */}
+        <div className="library-kpi-grid">
+          <div className="kpi-card">
+            <span className="kpi-label">登録レジメン総数</span>
+            <strong className="kpi-value">{counts.total}</strong>
+          </div>
+          <div className="kpi-card kpi-approved">
+            <span className="kpi-label">承認済</span>
+            <strong className="kpi-value">{counts.approved}</strong>
+          </div>
+          <div className="kpi-card kpi-review">
+            <span className="kpi-label">確認中（レビュー）</span>
+            <strong className="kpi-value">{counts.review}</strong>
+          </div>
+          <div className="kpi-card">
+            <span className="kpi-label">下書き</span>
+            <strong className="kpi-value">{counts.draft}</strong>
+          </div>
+        </div>
+
+        {/* Filter bar */}
+        <div className="library-filter-bar">
+          <input
+            type="search"
+            className="text-input library-search"
+            placeholder="プロトコール番号・レジメン名・がん種で検索..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            className="select-input library-filter-select"
+            value={categoryFilter}
+            onChange={(e) =>
+              setCategoryFilter(e.target.value as 'all' | RegimenCategory)
+            }
+          >
+            <option value="all">全診療科・領域</option>
+            {REGIMEN_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <select
+            className="select-input library-filter-select"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as 'all' | RegimenStatus)
+            }
+          >
+            <option value="all">全ステータス</option>
+            {(Object.keys(STATUS_META) as RegimenStatus[]).map((st) => (
+              <option key={st} value={st}>
+                {STATUS_META[st].label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Regimen Table */}
+        <div className="library-table-card">
+          {filtered.length === 0 ? (
+            <div className="library-empty">
+              条件に一致するレジメンがありません。「新規レジメン作成」から登録してください。
+            </div>
+          ) : (
+            <table className="library-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 110 }}>No.</th>
+                  <th>レジメン名 / 対象がん種</th>
+                  <th style={{ width: 92 }}>領域</th>
+                  <th style={{ width: 96 }}>状態</th>
+                  <th style={{ width: 76 }}>版 / 枚</th>
+                  <th style={{ width: 145 }}>最終更新</th>
+                  <th style={{ width: 220 }}>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((rec) => {
+                  const st = STATUS_META[rec.status];
+                  const isActive = rec.id === activeRecordId;
+                  return (
+                    <tr
+                      key={rec.id}
+                      className={isActive ? 'library-row-active' : ''}
+                    >
+                      <td className="library-proto-no">
+                        No.{rec.protocolNumber}
+                      </td>
+                      <td>
+                        <div className="library-regimen-name">
+                          {rec.regimenName}
+                        </div>
+                        <div className="library-regimen-sub">
+                          {rec.cancerType || '対象がん種未設定'}
+                          {rec.changeNote ? ` ／ ${rec.changeNote}` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="category-tag">{rec.category}</span>
+                      </td>
+                      <td>
+                        <span
+                          className="status-badge"
+                          style={{ color: st.color, backgroundColor: st.bg }}
+                        >
+                          {st.label}
+                        </span>
+                      </td>
+                      <td className="library-meta-cell">
+                        v{rec.version} / {rec.deck.slides.length}枚
+                      </td>
+                      <td className="library-date-cell">
+                        {formatDate(rec.updatedAt)}
+                      </td>
+                      <td>
+                        <div className="library-row-actions">
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            onClick={() => onOpenRecord(rec)}
+                          >
+                            <IconEdit size={12} />
+                            <span>開く</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => onOpenHistory(rec)}
+                          >
+                            履歴
+                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="icon-btn"
+                              title="複製"
+                              onClick={() => onDuplicateRecord(rec)}
+                            >
+                              <IconCopy size={14} />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              className="icon-btn danger"
+                              title="削除"
+                              onClick={() => onDeleteRecord(rec)}
+                            >
+                              <IconTrash size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

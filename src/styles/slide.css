@@ -265,6 +265,39 @@
   font-size: 20px;
 }
 
+.overview-subnote {
+  font-size: 17px;
+  font-weight: 800;
+  padding: 0 8px;
+}
+
+.schedule-oral-cell {
+  padding: 5px 4px !important;
+}
+
+.schedule-oral-bar {
+  padding: 6px 10px;
+  font-size: 19px;
+  font-weight: 800;
+  text-align: center;
+  border-radius: 3px;
+  line-height: 1.25;
+}
+
+.schedule-oral-bar.tone-oral {
+  background: #ffffcc;
+  border: 1.5px solid #94a3b8;
+}
+
+.schedule-oral-bar.tone-cyan {
+  background: #ccffff;
+  border: 1.5px solid #94a3b8;
+}
+
+.schedule-oral-bar.tone-rest {
+  background: transparent;
+}
+
 /* ==================== 2. Infusion Schedule ==================== */
 .infusion-layout {
   display: flex;
@@ -508,6 +541,176 @@
 .infusion-ultra .infusion-merge-stem,
 .infusion-ultra .infusion-merge-stem.infusion-merge-tall {
   min-height: 24px;
+}
+
+/* Infusion Oral Premed, Cyan/Alert Boxes, BSA Side Table, Main/Side Hydration */
+.infusion-oral-premed {
+  border: 1.8px solid var(--border-color);
+  border-radius: 4px;
+  padding: 5px 10px;
+  background: #ffffff;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.32;
+}
+
+.infusion-side-box {
+  border: 1.6px solid var(--border-color);
+  padding: 6px 10px;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.infusion-side-table-wrap {
+  margin-top: 4px;
+}
+
+.infusion-side-table-title {
+  font-size: 14px;
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+
+.infusion-side-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1.4px solid var(--border-color);
+  font-size: 13.5px;
+}
+
+.infusion-side-table th,
+.infusion-side-table td {
+  border: 1.2px solid var(--border-color);
+  padding: 4px 8px;
+  text-align: center;
+  font-weight: 800;
+}
+
+.infusion-oral-instruction {
+  margin-top: 10px;
+  padding: 6px 12px;
+  background: #ffffcc;
+  border: 1.8px solid var(--border-color);
+  font-size: 16px;
+  font-weight: 800;
+  width: fit-content;
+}
+
+.infusion-mainside-mode {
+  gap: 8px;
+}
+
+.mainside-top-notes {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  gap: 14px;
+  align-items: start;
+}
+
+.mainside-top-side-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mainside-grid {
+  display: grid;
+  grid-template-columns: 36% 64%;
+  gap: 20px;
+  align-items: start;
+  flex: 1;
+}
+
+.mainside-col-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.mainside-time-tag {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.mainside-main-box {
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.mainside-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: auto;
+}
+
+.mainside-footer-note {
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+/* ==================== 9. Info / Formula / Notice ==================== */
+.info-notice-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  justify-content: space-between;
+  padding: 8px 16px 4px;
+  gap: 14px;
+}
+
+.info-notice-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.info-notice-block {
+  padding: 12px 16px;
+  border-radius: 6px;
+}
+
+.info-notice-block.style-formula {
+  border: 2.2px solid var(--border-color);
+  background: #f8fafc;
+}
+
+.info-notice-block.style-callout {
+  border: 2px solid;
+}
+
+.info-notice-block.style-alert {
+  background: #ffff66;
+  border: 2px solid var(--border-color);
+  color: var(--accent-red);
+}
+
+.info-notice-heading {
+  font-size: 19px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+.info-notice-body {
+  font-size: 18.5px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.info-notice-footer {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #475569;
+  text-align: right;
 }
 
 /* ==================== 3. Criteria List ==================== */

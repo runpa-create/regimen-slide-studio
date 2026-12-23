@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
 import type {
   DeckMetadata,
   DesignTheme,
@@ -9,12 +10,37 @@ import type {
 import { createBlankSlide, SLIDE_TEMPLATES } from './types/regimen';
 import { SAMPLE_DECK } from './data/sampleDeck';
 import {
+  HOSPITAL_RULES_SUMMARY,
+  HOSPITAL_SLIDE_PRESETS,
+  SAMPLE_DECK_LIBRARY,
+} from './data/hospitalStandards';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import {
+  deleteRegimen,
+  fetchUserProfile,
+  listRegimens,
+  listRegimenVersions,
+  saveRegimen,
+  STATUS_META,
+  type RegimenCategory,
+  type RegimenRecord,
+  type RegimenStatus,
+  type RegimenVersionRecord,
+  type UserProfile,
+} from './services/regimenRepository';
+import {
   getLogicalDimensions,
   SlideCanvas,
 } from './components/slides/SlideCanvas';
 import { SlideEditorPanel } from './components/SlideEditorPanel';
 import { DesignPanel } from './components/DesignPanel';
 import { JsonSchemaPanel } from './components/JsonSchemaPanel';
+import { AuthGate } from './components/AuthGate';
+import { RegimenLibraryView } from './components/RegimenLibraryView';
+import {
+  SaveRegimenModal,
+  VersionHistoryModal,
+} from './components/SaveAndHistoryModals';
 import {
   exportDeckToPptx,
   getSlidePreviewLabel,
@@ -33,7 +59,6 @@ import {
   IconPalette,
   IconPlus,
   IconPrinter,
-  IconReset,
   IconTrash,
   IconUpload,
 } from './components/Icons';
@@ -41,6 +66,7 @@ import {
 const STORAGE_KEY = 'regimen-slide-studio-deck-v2';
 
 type InspectorTab = 'edit' | 'design' | 'json';
+type AppView = 'studio' | 'library';
 
 function loadInitialDeck(): RegimenDeck {
   try {
@@ -62,13 +88,37 @@ function loadInitialDeck(): RegimenDeck {
 }
 
 export default function App() {
+  // Supabase Auth state (only enforced when VITE_SUPABASE_URL & KEY are configured)
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+
+  // View & Regimen Library state
+  const [view, setView] = useState<AppView>('studio');
+  const [records, setRecords] = useState<RegimenRecord[]>([]);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [activeRecordId, setActiveRecordId] = useState<string | null>(null);
+  const [activeCategory, setActiveCategory] = useState<RegimenCategory>('消化器');
+  const [activeStatus, setActiveStatus] = useState<RegimenStatus>('draft');
+  const [activeVersion, setActiveVersion] = useState<number>(1);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+
+  // Slide Editor state
   const [deck, setDeck] = useState<RegimenDeck>(loadInitialDeck);
   const [activeIndex, setActiveIndex] = useState(0);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('edit');
   const [showGuides, setShowGuides] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showRulesModal, setShowRulesModal] = useState(false);
+  const [showSaveModal, setShowSaveModal] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  // Version History Modal state
+  const [historyTarget, setHistoryTarget] = useState<RegimenRecord | null>(null);
+  const [historyVersions, setHistoryVersions] = useState<RegimenVersionRecord[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageScale, setStageScale] = useState(0.8);
@@ -77,7 +127,76 @@ export default function App() {
   const activeSlide = deck.slides[safeIndex];
   const logical = getLogicalDimensions(deck.theme.aspectRatio);
 
-  // Persist to localStorage
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  // Initialize Supabase Auth listener
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    let mounted = true;
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!mounted) return;
+      setSession(data.session);
+      if (data.session?.user) {
+        const p = await fetchUserProfile(data.session.user.id);
+        if (mounted) setProfile(p);
+      }
+      setAuthReady(true);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange(
+      async (_event, nextSession) => {
+        if (!mounted) return;
+        setSession(nextSession);
+        if (nextSession?.user) {
+          const p = await fetchUserProfile(nextSession.user.id);
+          if (mounted) setProfile(p);
+        } else {
+          setProfile(null);
+        }
+      }
+    );
+
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Load regimen library
+  const refreshLibrary = useCallback(async () => {
+    if (isSupabaseConfigured && !session) return;
+    setLibraryLoading(true);
+    try {
+      const list = await listRegimens();
+      setRecords(list);
+      // Link active deck to first local record if none linked yet
+      if (!activeRecordId && list.length > 0 && !isSupabaseConfigured) {
+        const first = list[0];
+        setActiveRecordId(first.id);
+        setActiveCategory(first.category);
+        setActiveStatus(first.status);
+        setActiveVersion(first.version);
+      }
+    } catch (err) {
+      showToast(
+        `一覧取得エラー: ${err instanceof Error ? err.message : '不明なエラー'}`
+      );
+    } finally {
+      setLibraryLoading(false);
+    }
+  }, [session, activeRecordId, showToast]);
+
+  useEffect(() => {
+    if (authReady && (!isSupabaseConfigured || session)) {
+      refreshLibrary();
+    }
+  }, [authReady, session, refreshLibrary]);
+
+  // Persist working draft to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(deck));
@@ -89,7 +208,7 @@ export default function App() {
   // Auto-scale stage canvas cleanly
   useEffect(() => {
     const el = stageRef.current;
-    if (!el) return;
+    if (!el || view !== 'studio') return;
     const updateScale = () => {
       const padX = 48;
       const padY = 64;
@@ -102,11 +221,17 @@ export default function App() {
     const ro = new ResizeObserver(updateScale);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [logical.width, logical.height]);
+  }, [logical.width, logical.height, view]);
 
-  // Keyboard navigation (Alt + Left/Right)
+  // Keyboard shortcuts (Arrow navigation + Ctrl+S save)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        setShowSaveModal(true);
+        return;
+      }
+      if (view !== 'studio') return;
       const target = e.target as HTMLElement | null;
       const isEditing =
         target &&
@@ -125,32 +250,32 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [deck.slides.length]);
+  }, [deck.slides.length, view]);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2600);
+  const mutateDeck = (updater: (prev: RegimenDeck) => RegimenDeck) => {
+    setDeck(updater);
+    setHasUnsavedChanges(true);
   };
 
   const handleUpdateSlide = (updated: RegimenSlide) => {
-    setDeck((prev) => ({
+    mutateDeck((prev) => ({
       ...prev,
       slides: prev.slides.map((s, i) => (i === safeIndex ? updated : s)),
     }));
   };
 
   const handleUpdateTheme = (theme: DesignTheme) => {
-    setDeck((prev) => ({ ...prev, theme }));
+    mutateDeck((prev) => ({ ...prev, theme }));
   };
 
   const handleUpdateMetadata = (metadata: DeckMetadata) => {
-    setDeck((prev) => ({ ...prev, metadata }));
+    mutateDeck((prev) => ({ ...prev, metadata }));
   };
 
   const handleAddSlide = (kind: SlideKind) => {
     const nextSlide = createBlankSlide(kind);
     const insertAt = safeIndex + 1;
-    setDeck((prev) => {
+    mutateDeck((prev) => {
       const slides = [...prev.slides];
       slides.splice(insertAt, 0, nextSlide);
       return { ...prev, slides };
@@ -160,12 +285,24 @@ export default function App() {
     showToast('スライドを追加しました');
   };
 
+  const handleAddCustomSlide = (nextSlide: RegimenSlide, label: string) => {
+    const insertAt = safeIndex + 1;
+    mutateDeck((prev) => {
+      const slides = [...prev.slides];
+      slides.splice(insertAt, 0, nextSlide);
+      return { ...prev, slides };
+    });
+    setActiveIndex(insertAt);
+    setShowAddModal(false);
+    showToast(`「${label}」を追加しました`);
+  };
+
   const handleDuplicateSlide = (idx: number) => {
     const copy: RegimenSlide = {
       ...structuredClone(deck.slides[idx]),
       id: `slide-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     };
-    setDeck((prev) => {
+    mutateDeck((prev) => {
       const slides = [...prev.slides];
       slides.splice(idx + 1, 0, copy);
       return { ...prev, slides };
@@ -191,7 +328,7 @@ export default function App() {
       courseBadge: nextBadge,
     };
 
-    setDeck((prev) => {
+    mutateDeck((prev) => {
       const slides = prev.slides.map((s, i) =>
         i === safeIndex ? { ...s, courseBadge: updatedCurrentBadge } : s
       );
@@ -204,7 +341,7 @@ export default function App() {
 
   const handleDeleteSlide = (idx: number) => {
     if (deck.slides.length <= 1) return;
-    setDeck((prev) => ({
+    mutateDeck((prev) => ({
       ...prev,
       slides: prev.slides.filter((_, i) => i !== idx),
     }));
@@ -214,13 +351,146 @@ export default function App() {
   const handleMoveSlide = (idx: number, delta: -1 | 1) => {
     const target = idx + delta;
     if (target < 0 || target >= deck.slides.length) return;
-    setDeck((prev) => {
+    mutateDeck((prev) => {
       const slides = [...prev.slides];
       const [item] = slides.splice(idx, 1);
       slides.splice(target, 0, item);
       return { ...prev, slides };
     });
     setActiveIndex(target);
+  };
+
+  // Regimen Manager actions
+  const handleOpenRecord = (rec: RegimenRecord) => {
+    setDeck(structuredClone(rec.deck));
+    setActiveRecordId(rec.id);
+    setActiveCategory(rec.category);
+    setActiveStatus(rec.status);
+    setActiveVersion(rec.version);
+    setHasUnsavedChanges(false);
+    setActiveIndex(0);
+    setView('studio');
+    showToast(`No.${rec.protocolNumber} ${rec.regimenName} を開きました`);
+  };
+
+  const handleCreateFromTemplate = (templateId: string) => {
+    const entry = SAMPLE_DECK_LIBRARY.find((s) => s.id === templateId);
+    if (!entry) return;
+    const nextDeck = entry.build();
+    setDeck(nextDeck);
+    setActiveRecordId(null);
+    setActiveStatus('draft');
+    setActiveVersion(0);
+    setHasUnsavedChanges(true);
+    setActiveIndex(0);
+    setView('studio');
+    showToast(`新規作成：「${entry.label}」をベースに編集開始`);
+  };
+
+  const handleSaveRecord = async (opts: {
+    category: RegimenCategory;
+    status: RegimenStatus;
+    changeNote: string;
+  }) => {
+    setSaving(true);
+    try {
+      const saved = await saveRegimen({
+        id: activeRecordId ?? undefined,
+        deck,
+        category: opts.category,
+        status: opts.status,
+        changeNote: opts.changeNote,
+        currentVersion: activeRecordId ? activeVersion : 0,
+      });
+      setActiveRecordId(saved.id);
+      setActiveCategory(saved.category);
+      setActiveStatus(saved.status);
+      setActiveVersion(saved.version);
+      setHasUnsavedChanges(false);
+      setShowSaveModal(false);
+      await refreshLibrary();
+      showToast(
+        isSupabaseConfigured
+          ? `Supabase へ保存しました（v${saved.version}）`
+          : `レジメン一覧へ保存しました（v${saved.version}）`
+      );
+    } catch (err) {
+      showToast(
+        `保存エラー: ${err instanceof Error ? err.message : '権限または接続を確認してください'}`
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDuplicateRecord = async (rec: RegimenRecord) => {
+    try {
+      const copyDeck = structuredClone(rec.deck);
+      copyDeck.metadata.regimenName = `${rec.regimenName}（コピー）`;
+      const saved = await saveRegimen({
+        deck: copyDeck,
+        category: rec.category,
+        status: 'draft',
+        changeNote: `No.${rec.protocolNumber} より複製`,
+        currentVersion: 0,
+      });
+      await refreshLibrary();
+      showToast(`「${saved.regimenName}」を複製しました`);
+    } catch (err) {
+      showToast(`複製エラー: ${err instanceof Error ? err.message : '失敗'}`);
+    }
+  };
+
+  const handleDeleteRecord = async (rec: RegimenRecord) => {
+    const ok = window.confirm(
+      `「No.${rec.protocolNumber} ${rec.regimenName}」を削除しますか？\n（この操作は元に戻せません）`
+    );
+    if (!ok) return;
+    try {
+      await deleteRegimen(rec.id);
+      if (activeRecordId === rec.id) {
+        setActiveRecordId(null);
+      }
+      await refreshLibrary();
+      showToast('レジメンを削除しました');
+    } catch (err) {
+      showToast(`削除エラー: ${err instanceof Error ? err.message : '失敗'}`);
+    }
+  };
+
+  const handleOpenHistory = async (rec: RegimenRecord) => {
+    setHistoryTarget(rec);
+    setHistoryLoading(true);
+    try {
+      const list = await listRegimenVersions(rec.id);
+      setHistoryVersions(list);
+    } catch (err) {
+      showToast(`履歴取得エラー: ${err instanceof Error ? err.message : '失敗'}`);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleRestoreVersion = (ver: RegimenVersionRecord) => {
+    setDeck(structuredClone(ver.deck));
+    if (historyTarget) {
+      setActiveRecordId(historyTarget.id);
+      setActiveCategory(historyTarget.category);
+      setActiveStatus(historyTarget.status);
+      setActiveVersion(historyTarget.version);
+    }
+    setHasUnsavedChanges(true);
+    setHistoryTarget(null);
+    setActiveIndex(0);
+    setView('studio');
+    showToast(`v${ver.version} の内容をエディタへ復元しました（「保存」で確定）`);
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setSession(null);
+    setProfile(null);
   };
 
   const handleExportPptx = async () => {
@@ -262,7 +532,9 @@ export default function App() {
           ...parsed,
           theme: { ...deck.theme, ...(parsed.theme ?? {}) },
         });
+        setHasUnsavedChanges(true);
         setActiveIndex(0);
+        setView('studio');
         showToast(`${parsed.slides.length}枚のスライドをJSONから読み込みました`);
       } catch (err) {
         showToast(
@@ -274,13 +546,23 @@ export default function App() {
     e.target.value = '';
   };
 
-  const handleResetSample = () => {
-    setDeck(structuredClone(SAMPLE_DECK));
-    setActiveIndex(0);
-    showToast('サンプル（プロトコール No.34094 全13枚）を復元しました');
-  };
+  // Gate cloud deployment behind Supabase Auth
+  if (!authReady) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-card" style={{ textAlign: 'center' }}>
+          認証状態を確認しています...
+        </div>
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !session) {
+    return <AuthGate onAuthenticated={refreshLibrary} />;
+  }
 
   const thumbScale = deck.theme.aspectRatio === '16:9' ? 0.145 : 0.19;
+  const activeStatusMeta = STATUS_META[activeStatus];
 
   return (
     <div className="studio-shell">
@@ -289,7 +571,21 @@ export default function App() {
         <div className="topbar-left">
           <div className="brand-badge">Rx</div>
           <div className="brand-text">
-            <div className="brand-title">Regimen Slide Studio</div>
+            <div className="brand-title-row">
+              <span className="brand-title">Regimen Slide Studio</span>
+              <span
+                className={`env-pill ${isSupabaseConfigured ? 'env-cloud' : 'env-local'}`}
+                title={
+                  isSupabaseConfigured
+                    ? `Supabase接続中 (${profile?.email ?? session?.user.email ?? ''})`
+                    : 'オフライン／ローカル保存モード'
+                }
+              >
+                {isSupabaseConfigured
+                  ? `Cloud · ${profile?.role ?? 'user'}`
+                  : 'Local'}
+              </span>
+            </div>
             <div className="brand-sub">
               {deck.theme.headerPrefix}
               {deck.metadata.protocolNumber} — {deck.metadata.regimenName}（
@@ -299,303 +595,370 @@ export default function App() {
         </div>
 
         <div className="topbar-center">
-          <div className="ratio-pill">
-            <button
-              type="button"
-              className={deck.theme.aspectRatio === '4:3' ? 'active' : ''}
-              onClick={() =>
-                handleUpdateTheme({ ...deck.theme, aspectRatio: '4:3' })
-              }
-            >
-              4:3
-            </button>
-            <button
-              type="button"
-              className={deck.theme.aspectRatio === '16:9' ? 'active' : ''}
-              onClick={() =>
-                handleUpdateTheme({ ...deck.theme, aspectRatio: '16:9' })
-              }
-            >
-              16:9
-            </button>
-          </div>
           <button
             type="button"
-            className={`btn btn-ghost ${showGuides ? 'active' : ''}`}
-            onClick={() => setShowGuides((v) => !v)}
-            title="余白ガイドを表示"
+            className={`btn btn-secondary ${view === 'library' ? 'btn-active-nav' : ''}`}
+            onClick={() => setView((v) => (v === 'library' ? 'studio' : 'library'))}
           >
-            <IconGrid size={15} />
-            <span>ガイド</span>
+            <span>{view === 'library' ? '← エディタへ' : `レジメン管理 (${records.length})`}</span>
           </button>
+
+          {view === 'studio' && (
+            <>
+              <div className="ratio-pill">
+                <button
+                  type="button"
+                  className={deck.theme.aspectRatio === '4:3' ? 'active' : ''}
+                  onClick={() =>
+                    handleUpdateTheme({ ...deck.theme, aspectRatio: '4:3' })
+                  }
+                >
+                  4:3
+                </button>
+                <button
+                  type="button"
+                  className={deck.theme.aspectRatio === '16:9' ? 'active' : ''}
+                  onClick={() =>
+                    handleUpdateTheme({ ...deck.theme, aspectRatio: '16:9' })
+                  }
+                >
+                  16:9
+                </button>
+              </div>
+              <button
+                type="button"
+                className={`btn btn-ghost ${showGuides ? 'active' : ''}`}
+                onClick={() => setShowGuides((v) => !v)}
+                title="余白ガイドを表示"
+              >
+                <IconGrid size={15} />
+                <span>ガイド</span>
+              </button>
+            </>
+          )}
+
           <button
             type="button"
             className="btn btn-ghost"
-            onClick={handleResetSample}
-            title="サンプル13枚を初期化"
+            onClick={() => setShowRulesModal(true)}
+            title="全65プロトコールから体系化した院内規定を表示"
           >
-            <IconReset size={15} />
-            <span>サンプル復元</span>
+            <span>院内規定</span>
           </button>
         </div>
 
         <div className="topbar-right">
-          <label className="btn btn-secondary" title="共通JSONを読み込む">
-            <IconUpload size={15} />
-            <span>JSON読込</span>
-            <input
-              type="file"
-              accept=".json,application/json"
-              hidden
-              onChange={handleImportJson}
-            />
-          </label>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleExportJson}
-          >
-            <IconCode size={15} />
-            <span>JSON保存</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => window.print()}
-            title="ブラウザ印刷からPDF保存"
-          >
-            <IconPrinter size={15} />
-            <span>PDF印刷</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handleExportPptx}
-            disabled={exporting}
-          >
-            <IconDownload size={15} />
-            <span>{exporting ? '生成中...' : 'PPTX出力'}</span>
-          </button>
+          {view === 'studio' && (
+            <>
+              <button
+                type="button"
+                className={`btn ${hasUnsavedChanges ? 'btn-save-dirty' : 'btn-secondary'}`}
+                onClick={() => setShowSaveModal(true)}
+                title="レジメンを保存（Ctrl+S）"
+              >
+                <span>
+                  {isSupabaseConfigured ? 'クラウド保存' : '保存'}
+                  {hasUnsavedChanges ? ' *' : ''}
+                </span>
+              </button>
+              <label className="btn btn-secondary" title="共通JSONを読み込む">
+                <IconUpload size={14} />
+                <span>JSON読込</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  onChange={handleImportJson}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleExportJson}
+                title="JSONファイルを書き出し"
+              >
+                <IconCode size={14} />
+                <span>JSON保存</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => window.print()}
+                title="ブラウザ印刷からPDF保存"
+              >
+                <IconPrinter size={14} />
+                <span>PDF</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleExportPptx}
+                disabled={exporting}
+              >
+                <IconDownload size={14} />
+                <span>{exporting ? '生成中...' : 'PPTX出力'}</span>
+              </button>
+            </>
+          )}
+          {isSupabaseConfigured && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={handleSignOut}
+              title="ログアウト"
+            >
+              ログアウト
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Main 3-Pane Workspace */}
-      <div className="studio-workspace">
-        {/* Left Sidebar: Slide Rail */}
-        <aside className="slide-rail">
-          <div className="rail-header">
-            <span className="rail-title">スライド一覧 ({deck.slides.length})</span>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setShowAddModal(true)}
-            >
-              <IconPlus size={14} />
-              <span>追加</span>
-            </button>
-          </div>
-
-          <div className="rail-list">
-            {deck.slides.map((s, idx) => (
-              <div
-                key={s.id}
-                className={`thumb-card ${idx === safeIndex ? 'active' : ''}`}
-                onClick={() => setActiveIndex(idx)}
+      {/* Main Content: Regimen Manager Dashboard OR Slide Studio */}
+      {view === 'library' ? (
+        <RegimenLibraryView
+          records={records}
+          activeRecordId={activeRecordId}
+          loading={libraryLoading}
+          isCloud={isSupabaseConfigured}
+          profile={profile}
+          onOpenRecord={handleOpenRecord}
+          onCreateFromTemplate={handleCreateFromTemplate}
+          onDuplicateRecord={handleDuplicateRecord}
+          onDeleteRecord={handleDeleteRecord}
+          onOpenHistory={handleOpenHistory}
+          onRefresh={refreshLibrary}
+        />
+      ) : (
+        <div className="studio-workspace">
+          {/* Left Sidebar: Slide Rail */}
+          <aside className="slide-rail">
+            <div className="rail-header">
+              <span className="rail-title">スライド ({deck.slides.length})</span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setShowAddModal(true)}
               >
-                <div className="thumb-meta">
-                  <span className="thumb-index">{idx + 1}</span>
-                  <span className="thumb-label" title={getSlidePreviewLabel(s)}>
-                    {getSlidePreviewLabel(s)}
-                  </span>
-                </div>
+                <IconPlus size={14} />
+                <span>追加</span>
+              </button>
+            </div>
 
+            <div className="rail-list">
+              {deck.slides.map((s, idx) => (
                 <div
-                  className="thumb-preview-box"
-                  style={{
-                    width: `${Math.round(logical.width * thumbScale)}px`,
-                    height: `${Math.round(logical.height * thumbScale)}px`,
-                  }}
+                  key={s.id}
+                  className={`thumb-card ${idx === safeIndex ? 'active' : ''}`}
+                  onClick={() => setActiveIndex(idx)}
                 >
+                  <div className="thumb-meta">
+                    <span className="thumb-index">{idx + 1}</span>
+                    <span
+                      className="thumb-label"
+                      title={getSlidePreviewLabel(s)}
+                    >
+                      {getSlidePreviewLabel(s)}
+                    </span>
+                  </div>
+
                   <div
-                    className="thumb-scale-inner"
+                    className="thumb-preview-box"
                     style={{
-                      transform: `scale(${thumbScale})`,
-                      width: `${logical.width}px`,
-                      height: `${logical.height}px`,
+                      width: `${Math.round(logical.width * thumbScale)}px`,
+                      height: `${Math.round(logical.height * thumbScale)}px`,
                     }}
                   >
-                    <SlideCanvas
-                      slide={s}
-                      metadata={deck.metadata}
-                      theme={deck.theme}
-                      slideIndex={idx}
-                      totalSlides={deck.slides.length}
-                    />
+                    <div
+                      className="thumb-scale-inner"
+                      style={{
+                        transform: `scale(${thumbScale})`,
+                        width: `${logical.width}px`,
+                        height: `${logical.height}px`,
+                      }}
+                    >
+                      <SlideCanvas
+                        slide={s}
+                        metadata={deck.metadata}
+                        theme={deck.theme}
+                        slideIndex={idx}
+                        totalSlides={deck.slides.length}
+                      />
+                    </div>
+                  </div>
+
+                  <div
+                    className="thumb-actions"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="上へ"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveSlide(idx, -1)}
+                    >
+                      <IconArrowUp size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="下へ"
+                      disabled={idx === deck.slides.length - 1}
+                      onClick={() => handleMoveSlide(idx, 1)}
+                    >
+                      <IconArrowDown size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="複製"
+                      onClick={() => handleDuplicateSlide(idx)}
+                    >
+                      <IconCopy size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn danger"
+                      title="削除"
+                      disabled={deck.slides.length <= 1}
+                      onClick={() => handleDeleteSlide(idx)}
+                    >
+                      <IconTrash size={12} />
+                    </button>
                   </div>
                 </div>
+              ))}
+            </div>
+          </aside>
 
-                <div
-                  className="thumb-actions"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="上へ"
-                    disabled={idx === 0}
-                    onClick={() => handleMoveSlide(idx, -1)}
-                  >
-                    <IconArrowUp size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="下へ"
-                    disabled={idx === deck.slides.length - 1}
-                    onClick={() => handleMoveSlide(idx, 1)}
-                  >
-                    <IconArrowDown size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="複製"
-                    onClick={() => handleDuplicateSlide(idx)}
-                  >
-                    <IconCopy size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn danger"
-                    title="削除"
-                    disabled={deck.slides.length <= 1}
-                    onClick={() => handleDeleteSlide(idx)}
-                  >
-                    <IconTrash size={12} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </aside>
-
-        {/* Center Stage: Live Slide Preview */}
-        <main className="stage-area" ref={stageRef}>
-          <div
-            className="stage-frame-shell"
-            style={{
-              width: `${Math.round(logical.width * stageScale)}px`,
-              height: `${Math.round(logical.height * stageScale)}px`,
-            }}
-          >
+          {/* Center Stage: Live Slide Preview */}
+          <main className="stage-area" ref={stageRef}>
             <div
-              className="stage-scale-inner"
+              className="stage-frame-shell"
               style={{
-                transform: `scale(${stageScale})`,
-                width: `${logical.width}px`,
-                height: `${logical.height}px`,
+                width: `${Math.round(logical.width * stageScale)}px`,
+                height: `${Math.round(logical.height * stageScale)}px`,
               }}
             >
-              <SlideCanvas
+              <div
+                className="stage-scale-inner"
+                style={{
+                  transform: `scale(${stageScale})`,
+                  width: `${logical.width}px`,
+                  height: `${logical.height}px`,
+                }}
+              >
+                <SlideCanvas
+                  slide={activeSlide}
+                  metadata={deck.metadata}
+                  theme={deck.theme}
+                  slideIndex={safeIndex}
+                  totalSlides={deck.slides.length}
+                  showGuides={showGuides}
+                />
+              </div>
+            </div>
+
+            <div className="stage-footer">
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={safeIndex === 0}
+                onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
+              >
+                <IconChevronLeft size={16} />
+              </button>
+              <span className="stage-counter">
+                スライド <strong>{safeIndex + 1}</strong> / {deck.slides.length}
+              </span>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={safeIndex === deck.slides.length - 1}
+                onClick={() =>
+                  setActiveIndex((i) => Math.min(deck.slides.length - 1, i + 1))
+                }
+              >
+                <IconChevronRight size={16} />
+              </button>
+              <span className="stage-dim-tag">
+                {deck.theme.aspectRatio} · v{activeVersion}
+              </span>
+              <span
+                className="status-badge"
+                style={{
+                  color: activeStatusMeta.color,
+                  backgroundColor: activeStatusMeta.bg,
+                }}
+              >
+                {activeStatusMeta.label}
+              </span>
+            </div>
+          </main>
+
+          {/* Right Inspector Panel */}
+          <aside className="inspector-pane">
+            <div className="inspector-tabs">
+              <button
+                type="button"
+                className={inspectorTab === 'edit' ? 'active' : ''}
+                onClick={() => setInspectorTab('edit')}
+              >
+                <IconEdit size={14} />
+                <span>内容編集</span>
+              </button>
+              <button
+                type="button"
+                className={inspectorTab === 'design' ? 'active' : ''}
+                onClick={() => setInspectorTab('design')}
+              >
+                <IconPalette size={14} />
+                <span>デザイン</span>
+              </button>
+              <button
+                type="button"
+                className={inspectorTab === 'json' ? 'active' : ''}
+                onClick={() => setInspectorTab('json')}
+              >
+                <IconCode size={14} />
+                <span>JSON / AI連携</span>
+              </button>
+            </div>
+
+            {inspectorTab === 'edit' && (
+              <SlideEditorPanel
                 slide={activeSlide}
+                onChange={handleUpdateSlide}
+                onDuplicateForNextCourse={handleDuplicateForNextCourse}
+              />
+            )}
+            {inspectorTab === 'design' && (
+              <DesignPanel
                 metadata={deck.metadata}
                 theme={deck.theme}
-                slideIndex={safeIndex}
-                totalSlides={deck.slides.length}
-                showGuides={showGuides}
+                onChangeMetadata={handleUpdateMetadata}
+                onChangeTheme={handleUpdateTheme}
               />
-            </div>
-          </div>
-
-          <div className="stage-footer">
-            <button
-              type="button"
-              className="icon-btn"
-              disabled={safeIndex === 0}
-              onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
-            >
-              <IconChevronLeft size={16} />
-            </button>
-            <span className="stage-counter">
-              スライド <strong>{safeIndex + 1}</strong> / {deck.slides.length}
-            </span>
-            <button
-              type="button"
-              className="icon-btn"
-              disabled={safeIndex === deck.slides.length - 1}
-              onClick={() =>
-                setActiveIndex((i) => Math.min(deck.slides.length - 1, i + 1))
-              }
-            >
-              <IconChevronRight size={16} />
-            </button>
-            <span className="stage-dim-tag">
-              {deck.theme.aspectRatio} ({logical.width}×{logical.height})
-            </span>
-          </div>
-        </main>
-
-        {/* Right Inspector Panel */}
-        <aside className="inspector-pane">
-          <div className="inspector-tabs">
-            <button
-              type="button"
-              className={inspectorTab === 'edit' ? 'active' : ''}
-              onClick={() => setInspectorTab('edit')}
-            >
-              <IconEdit size={14} />
-              <span>内容編集</span>
-            </button>
-            <button
-              type="button"
-              className={inspectorTab === 'design' ? 'active' : ''}
-              onClick={() => setInspectorTab('design')}
-            >
-              <IconPalette size={14} />
-              <span>デザイン</span>
-            </button>
-            <button
-              type="button"
-              className={inspectorTab === 'json' ? 'active' : ''}
-              onClick={() => setInspectorTab('json')}
-            >
-              <IconCode size={14} />
-              <span>JSON / AI連携</span>
-            </button>
-          </div>
-
-          {inspectorTab === 'edit' && (
-            <SlideEditorPanel
-              slide={activeSlide}
-              onChange={handleUpdateSlide}
-              onDuplicateForNextCourse={handleDuplicateForNextCourse}
-            />
-          )}
-          {inspectorTab === 'design' && (
-            <DesignPanel
-              metadata={deck.metadata}
-              theme={deck.theme}
-              onChangeMetadata={handleUpdateMetadata}
-              onChangeTheme={handleUpdateTheme}
-            />
-          )}
-          {inspectorTab === 'json' && (
-            <JsonSchemaPanel
-              deck={deck}
-              activeSlide={activeSlide}
-              onApplySlide={(updated) => {
-                handleUpdateSlide(updated);
-                showToast('スライドJSONを反映しました');
-              }}
-              onApplyDeck={(nextDeck) => {
-                setDeck(nextDeck);
-                setActiveIndex(0);
-                showToast('デッキJSON全体を反映しました');
-              }}
-            />
-          )}
-        </aside>
-      </div>
+            )}
+            {inspectorTab === 'json' && (
+              <JsonSchemaPanel
+                deck={deck}
+                activeSlide={activeSlide}
+                onApplySlide={(updated) => {
+                  handleUpdateSlide(updated);
+                  showToast('スライドJSONを反映しました');
+                }}
+                onApplyDeck={(nextDeck) => {
+                  setDeck(nextDeck);
+                  setHasUnsavedChanges(true);
+                  setActiveIndex(0);
+                  showToast('デッキJSON全体を反映しました');
+                }}
+              />
+            )}
+          </aside>
+        </div>
+      )}
 
       {/* Add Slide Template Picker Modal */}
       {showAddModal && (
@@ -614,6 +977,29 @@ export default function App() {
                 閉じる
               </button>
             </div>
+            <div className="modal-section-label">
+              院内定型スライド（65件実績ベース・ワンクリック追加）
+            </div>
+            <div className="template-grid" style={{ marginBottom: 16 }}>
+              {HOSPITAL_SLIDE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className="template-option template-option-hospital"
+                  onClick={() =>
+                    handleAddCustomSlide(preset.create(), preset.label)
+                  }
+                >
+                  <div className="template-option-top">
+                    <span className="template-option-title">{preset.label}</span>
+                    <span className="template-option-ref">院内定型</span>
+                  </div>
+                  <p className="template-option-desc">{preset.desc}</p>
+                </button>
+              ))}
+            </div>
+
+            <div className="modal-section-label">基本テンプレート（9種）</div>
             <div className="template-grid">
               {SLIDE_TEMPLATES.map((tpl) => (
                 <button
@@ -634,10 +1020,73 @@ export default function App() {
         </div>
       )}
 
+      {/* Save Regimen Modal */}
+      {showSaveModal && (
+        <SaveRegimenModal
+          protocolNumber={deck.metadata.protocolNumber}
+          regimenName={deck.metadata.regimenName}
+          initialCategory={activeCategory}
+          initialStatus={activeStatus}
+          currentVersion={activeRecordId ? activeVersion : 0}
+          isCloud={isSupabaseConfigured}
+          userRole={profile?.role ?? 'admin'}
+          saving={saving}
+          onClose={() => setShowSaveModal(false)}
+          onConfirm={handleSaveRecord}
+        />
+      )}
+
+      {/* Version History Modal */}
+      {historyTarget && (
+        <VersionHistoryModal
+          title={`No.${historyTarget.protocolNumber} ${historyTarget.regimenName}`}
+          versions={historyVersions}
+          loading={historyLoading}
+          onClose={() => setHistoryTarget(null)}
+          onRestore={handleRestoreVersion}
+        />
+      )}
+
+      {/* Hospital Protocol Rules Quick Reference Modal */}
+      {showRulesModal && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setShowRulesModal(false)}
+        >
+          <div
+            className="modal-card modal-card-wide"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2>院内抗がん剤プロトコール作成規定（既存65件解析ベース）</h2>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowRulesModal(false)}
+              >
+                閉じる
+              </button>
+            </div>
+            <div className="rules-list">
+              {HOSPITAL_RULES_SUMMARY.map((sec, idx) => (
+                <div key={idx} className="rules-section">
+                  <h3>{sec.category}</h3>
+                  <ul>
+                    {sec.items.map((item, ii) => (
+                      <li key={ii}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Toast Notification */}
       {toast && <div className="toast-banner">{toast}</div>}
 
-      {/* Print-Only Full Deck View (for PDF export via Ctrl+P / Print button) */}
+      {/* Print-Only Full Deck View */}
       <div className="print-deck">
         {deck.slides.map((s, idx) => (
           <div key={s.id} className="print-slide-page">

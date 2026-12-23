@@ -5,12 +5,14 @@ import type {
   CriteriaListSlide,
   DoseMatrixSlide,
   FlowchartGuideSlide,
+  InfoNoticeSlide,
   InfusionScheduleSlide,
   NotesAndTableSlide,
   RegimenOverviewSlide,
   RegimenSlide,
 } from '../types/regimen';
 import { SLIDE_TEMPLATES } from '../types/regimen';
+import { HOSPITAL_SUPPORTIVE_PRESETS } from '../data/hospitalStandards';
 import {
   IconArrowDown,
   IconArrowUp,
@@ -31,6 +33,10 @@ const COURSE_BADGE_PRESETS = [
   { label: '2コース目', value: '2コース目' },
   { label: '2コース目以降', value: '2コース目以降' },
   { label: '3コース目以降', value: '3コース目以降' },
+  { label: 'day 1', value: '〔day 1〕' },
+  { label: 'day 8', value: '〔day 8〕' },
+  { label: 'アレルギー対策', value: '〔エルプラットアレルギー対策時〕' },
+  { label: 'IR対策時', value: '〔Infusion reaction対策時〕' },
 ];
 
 export const SlideEditorPanel: React.FC<SlideEditorPanelProps> = ({
@@ -140,6 +146,9 @@ export const SlideEditorPanel: React.FC<SlideEditorPanelProps> = ({
       )}
       {slide.kind === 'dose_matrix' && (
         <DoseMatrixEditor slide={slide} onChange={onChange} />
+      )}
+      {slide.kind === 'info_notice' && (
+        <InfoNoticeEditor slide={slide} onChange={onChange} />
       )}
     </div>
   );
@@ -511,23 +520,158 @@ const InfusionScheduleEditor: React.FC<{
 
   return (
     <>
+      {/* Layout mode & hospital supportive care presets */}
       <section className="panel-section">
-        <h3 className="panel-heading">強調帯（ルートキープ・フラッシュ）</h3>
+        <h3 className="panel-heading">点滴レイアウト様式</h3>
+        <div className="segmented-control" style={{ marginBottom: 10 }}>
+          <button
+            type="button"
+            className={(slide.layoutMode ?? 'standard') === 'standard' ? 'active' : ''}
+            onClick={() => onChange({ ...slide, layoutMode: 'standard' })}
+          >
+            標準（外来・並列）
+          </button>
+          <button
+            type="button"
+            className={slide.layoutMode === 'main_side' ? 'active' : ''}
+            onClick={() =>
+              onChange({
+                ...slide,
+                layoutMode: 'main_side',
+                mainInfusion: slide.mainInfusion ?? {
+                  label: 'メイン',
+                  timeLabel: '10:00〜翌10:00',
+                  lines: ['ソルデム 3A　1,000mL'],
+                },
+                sideTimeLabel: slide.sideTimeLabel ?? '10:00〜',
+              })
+            }
+          >
+            メイン／側管（入院）
+          </button>
+        </div>
+
+        <label className="field-label">院内標準プリセットを適用</label>
+        <div className="badge-preset-row" style={{ marginTop: 4 }}>
+          {HOSPITAL_SUPPORTIVE_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="badge-chip"
+              onClick={() => onChange(preset.apply(slide))}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {slide.layoutMode === 'main_side' && (
+        <section className="panel-section">
+          <h3 className="panel-heading">メイン輸液・開始時刻</h3>
+          <div className="field-row">
+            <label className="field-label">メイン開始時刻</label>
+            <input
+              className="text-input"
+              value={slide.mainInfusion?.timeLabel ?? ''}
+              onChange={(e) =>
+                onChange({
+                  ...slide,
+                  mainInfusion: {
+                    label: slide.mainInfusion?.label ?? 'メイン',
+                    lines: slide.mainInfusion?.lines ?? ['ソルデム 3A　1,000mL'],
+                    timeLabel: e.target.value,
+                  },
+                })
+              }
+            />
+          </div>
+          <div className="field-row">
+            <label className="field-label">メイン輸液内容</label>
+            <textarea
+              className="textarea-input"
+              rows={2}
+              value={(slide.mainInfusion?.lines ?? []).join('\n')}
+              onChange={(e) =>
+                onChange({
+                  ...slide,
+                  mainInfusion: {
+                    label: slide.mainInfusion?.label ?? 'メイン',
+                    timeLabel: slide.mainInfusion?.timeLabel,
+                    lines: e.target.value.split('\n'),
+                  },
+                })
+              }
+            />
+          </div>
+          <div className="field-row">
+            <label className="field-label">側管開始時刻</label>
+            <input
+              className="text-input"
+              value={slide.sideTimeLabel ?? ''}
+              onChange={(e) =>
+                onChange({ ...slide, sideTimeLabel: e.target.value })
+              }
+            />
+          </div>
+        </section>
+      )}
+
+      <section className="panel-section">
+        <h3 className="panel-heading">強調帯・経口前投薬・内服指示</h3>
+        {slide.layoutMode !== 'main_side' && (
+          <div className="field-row">
+            <label className="field-label">上部ルートキープ帯（薄緑）</label>
+            <input
+              className="text-input"
+              value={slide.topCallout ?? ''}
+              onChange={(e) => onChange({ ...slide, topCallout: e.target.value })}
+            />
+          </div>
+        )}
         <div className="field-row">
-          <label className="field-label">上部バナー</label>
-          <input
-            className="text-input"
-            value={slide.topCallout ?? ''}
-            onChange={(e) => onChange({ ...slide, topCallout: e.target.value })}
+          <label className="field-label">経口前投薬（イメンド／アプレピタント等・任意）</label>
+          <textarea
+            className="textarea-input"
+            rows={2}
+            placeholder="例: アプレピタントカプセル 125mg（1c）（経口）"
+            value={slide.oralPremed ?? ''}
+            onChange={(e) =>
+              onChange({ ...slide, oralPremed: e.target.value || undefined })
+            }
           />
         </div>
         <div className="field-row">
-          <label className="field-label">右下バナー</label>
+          <label className="field-label">経口抗がん剤 開始指示（薄黄枠・任意）</label>
+          <input
+            className="text-input"
+            placeholder="例: 投与開始日の夕食後内服分から S-1 を 14 日間連続内服"
+            value={slide.oralInstruction ?? ''}
+            onChange={(e) =>
+              onChange({
+                ...slide,
+                oralInstruction: e.target.value || undefined,
+              })
+            }
+          />
+        </div>
+        <div className="field-row">
+          <label className="field-label">右下フラッシュ帯（薄緑）</label>
           <input
             className="text-input"
             value={slide.bottomRightCallout ?? ''}
             onChange={(e) =>
               onChange({ ...slide, bottomRightCallout: e.target.value })
+            }
+          />
+        </div>
+        <div className="field-row">
+          <label className="field-label">下部フッター注記（ハイドレーション等・任意）</label>
+          <input
+            className="text-input"
+            value={slide.footerNote ?? ''}
+            onChange={(e) =>
+              onChange({ ...slide, footerNote: e.target.value || undefined })
             }
           />
         </div>
@@ -841,7 +985,12 @@ const InfusionScheduleEditor: React.FC<{
                     i === ni
                       ? {
                           ...n,
-                          tone: e.target.value as 'default' | 'green' | 'red',
+                          tone: e.target.value as
+                            | 'default'
+                            | 'green'
+                            | 'red'
+                            | 'cyan'
+                            | 'alert',
                         }
                       : n
                   );
@@ -851,6 +1000,8 @@ const InfusionScheduleEditor: React.FC<{
                 <option value="default">黒字</option>
                 <option value="green">緑字</option>
                 <option value="red">赤字</option>
+                <option value="cyan">水色枠（後日内服等）</option>
+                <option value="alert">黄赤警告枠</option>
               </select>
               <button
                 type="button"
@@ -1518,6 +1669,113 @@ const DoseMatrixEditor: React.FC<{
           className="text-input"
           value={slide.unitLabel ?? ''}
           onChange={(e) => onChange({ ...slide, unitLabel: e.target.value })}
+        />
+      </div>
+    </section>
+  );
+};
+
+/* ---------- 9. Info / Formula / Notice Editor ---------- */
+const InfoNoticeEditor: React.FC<{
+  slide: InfoNoticeSlide;
+  onChange: (s: InfoNoticeSlide) => void;
+}> = ({ slide, onChange }) => {
+  return (
+    <section className="panel-section">
+      <div className="section-head-row">
+        <h3 className="panel-heading">ブロック一覧</h3>
+        <button
+          type="button"
+          className="btn-mini"
+          onClick={() =>
+            onChange({
+              ...slide,
+              blocks: [
+                ...slide.blocks,
+                { heading: '見出し', body: '内容を入力してください。', style: 'plain' },
+              ],
+            })
+          }
+        >
+          <IconPlus size={12} /> ブロック追加
+        </button>
+      </div>
+
+      {slide.blocks.map((blk, idx) => (
+        <div key={idx} className="subcard">
+          <div className="subcard-head">
+            <select
+              className="select-input input-xs"
+              value={blk.style ?? 'plain'}
+              onChange={(e) => {
+                const blocks = slide.blocks.map((b, i) =>
+                  i === idx
+                    ? {
+                        ...b,
+                        style: e.target.value as
+                          | 'plain'
+                          | 'formula'
+                          | 'callout'
+                          | 'alert',
+                      }
+                    : b
+                );
+                onChange({ ...slide, blocks });
+              }}
+            >
+              <option value="plain">標準テキスト</option>
+              <option value="formula">計算式枠</option>
+              <option value="callout">水色強調枠</option>
+              <option value="alert">黄赤警告枠</option>
+            </select>
+            {slide.blocks.length > 1 && (
+              <button
+                type="button"
+                className="icon-btn danger"
+                onClick={() =>
+                  onChange({
+                    ...slide,
+                    blocks: slide.blocks.filter((_, i) => i !== idx),
+                  })
+                }
+              >
+                <IconTrash size={13} />
+              </button>
+            )}
+          </div>
+          <input
+            className="text-input"
+            placeholder="見出し（任意）"
+            value={blk.heading ?? ''}
+            onChange={(e) => {
+              const blocks = slide.blocks.map((b, i) =>
+                i === idx ? { ...b, heading: e.target.value || undefined } : b
+              );
+              onChange({ ...slide, blocks });
+            }}
+          />
+          <textarea
+            className="textarea-input"
+            rows={4}
+            value={blk.body}
+            onChange={(e) => {
+              const blocks = slide.blocks.map((b, i) =>
+                i === idx ? { ...b, body: e.target.value } : b
+              );
+              onChange({ ...slide, blocks });
+            }}
+          />
+        </div>
+      ))}
+
+      <div className="field-row">
+        <label className="field-label">出典・参照フッター（任意）</label>
+        <input
+          className="text-input"
+          value={slide.footerRef ?? ''}
+          onChange={(e) =>
+            onChange({ ...slide, footerRef: e.target.value || undefined })
+          }
         />
       </div>
     </section>

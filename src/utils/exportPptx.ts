@@ -6,6 +6,7 @@ import type {
   DesignTheme,
   DoseMatrixSlide,
   FlowchartGuideSlide,
+  InfoNoticeSlide,
   InfusionScheduleSlide,
   NotesAndTableSlide,
   RegimenDeck,
@@ -185,6 +186,9 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
         break;
       case 'dose_matrix':
         renderDoseMatrix(slide, slideData, theme, fontFace, M, bodyY, CW);
+        break;
+      case 'info_notice':
+        renderInfoNotice(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
     }
 
@@ -373,20 +377,38 @@ function renderRegimenOverview(
     curY += groupH;
   });
 
-  // Lower course schedule table (supports both single-day and multi-day step-up schedules)
-  const schedY = y + frameH + 0.24;
+  // Optional sub-note below drug frame (e.g. Calvert式 / 体重減量注記)
+  let schedY = y + frameH + 0.24;
+  if (data.subNote) {
+    slide.addText(
+      toRichTextProps(data.subNote, theme, {
+        fontSize: 13.5,
+        fontFace,
+        bold: true,
+        defaultColor: theme.accentBlue,
+      }),
+      { x: x + 0.08, y: y + frameH + 0.06, w: w - 0.16, h: 0.3, margin: 0 }
+    );
+    schedY = y + frameH + 0.4;
+  }
+
+  // Lower course schedule table (supports single-day, multi-day step-up, and oral continuous bars)
   const schedW = w - 0.4;
   const schedX = x + 0.2;
   const dayCount = data.scheduleDays.length;
   const manyDays = dayCount >= 5;
-  const schedFs = manyDays ? 14 : 18;
-  const labelW = schedW * (manyDays ? 0.24 : 0.31);
+  const schedFs = manyDays ? 14 : 17;
+  const labelW = schedW * (manyDays ? 0.24 : 0.3);
   const dayColW = (schedW - labelW) / Math.max(dayCount, 1);
   const colW = [labelW, ...Array(dayCount).fill(dayColW)];
 
-  // Compute trailing empty rest columns cleanly
+  const hasOralBars = data.scheduleRows.some(
+    (r) => r.oralBars && r.oralBars.length > 0
+  );
+
+  // Compute trailing empty rest columns cleanly (only when not using oralBars)
   let restStartIdx = -1;
-  if (data.restLabel && data.restLabel.trim() && dayCount >= 2) {
+  if (!hasOralBars && data.restLabel && data.restLabel.trim() && dayCount >= 2) {
     let lastMarkedCol = -1;
     for (let c = 0; c < dayCount; c++) {
       if (data.scheduleRows.some((r) => Boolean(r.marks[c] && r.marks[c].trim()))) {
@@ -457,41 +479,100 @@ function renderRegimenOverview(
       },
     ];
 
-    data.scheduleDays.forEach((_, di) => {
-      if (restStartIdx >= 0 && di >= restStartIdx) {
-        if (ri === 0 && di === restStartIdx) {
+    if (row.oralBars && row.oralBars.length > 0) {
+      const sorted = [...row.oralBars].sort((a, b) => a.startCol - b.startCol);
+      let col = 0;
+      while (col < dayCount) {
+        const bar = sorted.find((b) => b.startCol === col);
+        if (bar) {
+          const span = Math.min(bar.span, dayCount - col);
+          const tone = bar.tone ?? 'oral';
+          const fillHex =
+            tone === 'oral'
+              ? 'FFFFCC'
+              : tone === 'cyan'
+              ? stripHexHash(theme.tableHeaderBg)
+              : undefined;
+          const barBorder =
+            tone === 'rest'
+              ? b4(noLine, noLine, bottomB, noLine)
+              : b4(
+                  { pt: 0.9, color: '94A3B8' },
+                  { pt: 0.9, color: '94A3B8' },
+                  isLast ? thickLine : { pt: 0.9, color: '94A3B8' },
+                  { pt: 0.9, color: '94A3B8' }
+                );
           cells.push({
-            text: data.restLabel ?? '',
-            options: {
-              rowspan: data.scheduleRows.length,
-              colspan: restColSpan,
-              bold: true,
-              fontSize: manyDays ? 15 : 18,
+            text: toRichTextProps(bar.label, theme, {
+              fontSize: 14.5,
               fontFace,
+              bold: true,
+              align: 'center',
+            }),
+            options: {
+              colspan: span > 1 ? span : undefined,
               align: 'center',
               valign: 'middle',
-              border: b4(noLine, noLine, thickLine, noLine),
+              fill: fillHex ? { color: fillHex } : undefined,
+              border: barBorder,
             },
           });
+          col += span;
+        } else {
+          const mark = row.marks[col] ?? '';
+          cells.push({
+            text: toRichTextProps(mark, theme, {
+              fontSize: schedFs,
+              fontFace,
+              bold: true,
+              align: 'center',
+            }),
+            options: {
+              align: 'center',
+              valign: 'middle',
+              border: b4(noLine, noLine, bottomB, noLine),
+            },
+          });
+          col += 1;
         }
-        return;
       }
+    } else {
+      data.scheduleDays.forEach((_, di) => {
+        if (restStartIdx >= 0 && di >= restStartIdx) {
+          if (ri === 0 && di === restStartIdx) {
+            cells.push({
+              text: data.restLabel ?? '',
+              options: {
+                rowspan: data.scheduleRows.length,
+                colspan: restColSpan,
+                bold: true,
+                fontSize: manyDays ? 15 : 18,
+                fontFace,
+                align: 'center',
+                valign: 'middle',
+                border: b4(noLine, noLine, thickLine, noLine),
+              },
+            });
+          }
+          return;
+        }
 
-      const mark = row.marks[di] ?? '';
-      cells.push({
-        text: toRichTextProps(mark, theme, {
-          fontSize: mark.includes('\n') ? Math.max(12, schedFs - 1.5) : schedFs,
-          fontFace,
-          bold: true,
-          align: 'center',
-        }),
-        options: {
-          align: 'center',
-          valign: 'middle',
-          border: b4(noLine, noLine, bottomB, noLine),
-        },
+        const mark = row.marks[di] ?? '';
+        cells.push({
+          text: toRichTextProps(mark, theme, {
+            fontSize: mark.includes('\n') ? Math.max(12, schedFs - 1.5) : schedFs,
+            fontFace,
+            bold: true,
+            align: 'center',
+          }),
+          options: {
+            align: 'center',
+            valign: 'middle',
+            border: b4(noLine, noLine, bottomB, noLine),
+          },
+        });
       });
-    });
+    }
 
     schedRows.push(cells);
   });
@@ -537,10 +618,173 @@ function renderInfusionSchedule(
 ) {
   const borderHex = stripHexHash(theme.borderColor);
   const calloutHex = stripHexHash(theme.calloutBg);
+  const headerBgHex = stripHexHash(theme.tableHeaderBg);
 
-  // Measure total natural height so 6–8+ Rps auto-scale cleanly within slide height h
+  const drawRpBox = (
+    bx: number,
+    by: number,
+    bw: number,
+    bh: number,
+    box: { lines: string[]; tone?: 'default' | 'alert' | 'cyan' },
+    fontSize: number
+  ) => {
+    const tone = box.tone ?? 'default';
+    const fillHex =
+      tone === 'alert' ? 'FFFF66' : tone === 'cyan' ? headerBgHex : 'FFFFFF';
+    const defColor = tone === 'alert' ? theme.accentRed : theme.textColor;
+    slide.addShape('rect', {
+      x: bx,
+      y: by,
+      w: bw,
+      h: bh,
+      fill: { color: fillHex },
+      line: { color: borderHex, pt: 1.75 },
+    });
+    slide.addText(
+      toRichTextProps(box.lines.join('\n'), theme, {
+        fontSize,
+        fontFace,
+        bold: true,
+        defaultColor: defColor,
+      }),
+      { x: bx + 0.08, y: by + 0.03, w: bw - 0.16, h: bh - 0.06, margin: 0, valign: 'middle' }
+    );
+  };
+
+  /* ---------- Inpatient Main/Side 2-Route Mode (CDDP Hydration etc.) ---------- */
+  if (data.layoutMode === 'main_side') {
+    let curY = y;
+    const mainW = w * 0.35;
+    const sideX = x + mainW + 0.25;
+    const sideW = w - mainW - 0.25;
+
+    // Top oral premed + side notes
+    if (data.oralPremed || data.sideNotes.length > 0) {
+      if (data.oralPremed) {
+        slide.addShape('rect', {
+          x,
+          y: curY,
+          w: w * 0.45,
+          h: 0.52,
+          fill: { color: 'FFFFFF' },
+          line: { color: borderHex, pt: 1.2 },
+        });
+        slide.addText(
+          toRichTextProps(data.oralPremed, theme, { fontSize: 10.5, fontFace, bold: true }),
+          { x: x + 0.08, y: curY + 0.03, w: w * 0.45 - 0.16, h: 0.46, margin: 0, valign: 'middle' }
+        );
+      }
+      if (data.sideNotes[0]) {
+        const n = data.sideNotes[0];
+        const nx = x + w * 0.48;
+        const nw = w * 0.52;
+        const isCyan = n.tone === 'cyan';
+        const isAlert = n.tone === 'alert';
+        if (isCyan || isAlert) {
+          slide.addShape('rect', {
+            x: nx,
+            y: curY,
+            w: nw,
+            h: 0.52,
+            fill: { color: isAlert ? 'FFFF66' : headerBgHex },
+            line: { color: borderHex, pt: 1 },
+          });
+        }
+        slide.addText(
+          toRichTextProps(n.text, theme, {
+            fontSize: 10.5,
+            fontFace,
+            bold: true,
+            defaultColor: isAlert ? theme.accentRed : theme.textColor,
+          }),
+          { x: nx + 0.08, y: curY + 0.03, w: nw - 0.16, h: 0.46, margin: 0, valign: 'middle' }
+        );
+      }
+      curY += 0.62;
+    }
+
+    // Column headers: メイン / 側管
+    const mainTitle = `${data.mainInfusion?.label || 'メイン'}${
+      data.mainInfusion?.timeLabel ? `　${data.mainInfusion.timeLabel}` : ''
+    }`;
+    slide.addText(mainTitle, {
+      x,
+      y: curY,
+      w: mainW,
+      h: 0.3,
+      fontSize: 13.5,
+      fontFace,
+      bold: true,
+      align: 'center',
+      color: stripHexHash(theme.textColor),
+      margin: 0,
+    });
+    const sideTitle = `側管${data.sideTimeLabel ? `　${data.sideTimeLabel}` : ''}`;
+    slide.addText(sideTitle, {
+      x: sideX,
+      y: curY,
+      w: sideW,
+      h: 0.3,
+      fontSize: 13.5,
+      fontFace,
+      bold: true,
+      align: 'center',
+      color: stripHexHash(theme.textColor),
+      margin: 0,
+    });
+    curY += 0.34;
+
+    // Left main box
+    drawRpBox(
+      x,
+      curY,
+      mainW,
+      0.85,
+      { lines: data.mainInfusion?.lines ?? ['ソルデム 3A　1,000mL'] },
+      12.5
+    );
+
+    // Right side-tube Rp chain (auto-scaled to fit)
+    const availH = y + h - curY - (data.footerNote || data.bottomRightCallout ? 0.52 : 0.06);
+    const singleSteps = data.steps.filter((s) => s.type === 'single');
+    const arrowH = singleSteps.length >= 6 ? 0.13 : 0.18;
+    const totalArrowH = Math.max(0, singleSteps.length - 1) * arrowH;
+    const eachBoxH = Math.min(
+      0.66,
+      Math.max(0.36, (availH - totalArrowH) / Math.max(singleSteps.length, 1))
+    );
+    const sideFs = singleSteps.length >= 7 ? 10 : singleSteps.length >= 5 ? 11 : 12;
+
+    let sy = curY;
+    singleSteps.forEach((step, idx) => {
+      if (step.type !== 'single') return;
+      drawRpBox(sideX, sy, sideW, eachBoxH, step.box, sideFs);
+      sy += eachBoxH;
+      if (idx < singleSteps.length - 1) {
+        slide.addShape('line', {
+          x: sideX + sideW * 0.5,
+          y: sy,
+          w: 0,
+          h: arrowH,
+          line: { color: borderHex, pt: 1.8, endArrowType: 'triangle' },
+        });
+        sy += arrowH;
+      }
+    });
+
+    if (data.footerNote) {
+      slide.addText(
+        toRichTextProps(data.footerNote, theme, { fontSize: 11, fontFace, bold: true }),
+        { x, y: y + h - 0.38, w, h: 0.36, margin: 0, valign: 'middle' }
+      );
+    }
+    return;
+  }
+
+  /* ---------- Standard Outpatient / Parallel Mode ---------- */
   const topCalloutH = data.topCallout ? 0.42 : 0;
   const topGap = data.topCallout ? 0.08 : 0;
+  const oralInstH = data.oralInstruction ? 0.44 : 0;
   const baseLineH = 0.24;
   const baseBoxPad = 0.14;
   const baseArrowH = 0.22;
@@ -571,6 +815,7 @@ function renderInfusionSchedule(
   const naturalTotal =
     topCalloutH +
     topGap +
+    oralInstH +
     stepNaturalHeights.reduce((a, b) => a + b, 0) +
     totalArrows * baseArrowH;
 
@@ -609,26 +854,121 @@ function renderInfusionSchedule(
     curY += cH + topGap * scale;
   }
 
-  // Right-side clinical notes (aligned alongside upper sequential Rps)
-  let noteY = y + 0.48 * scale;
+  // Right-side column: oralPremed + sideNotes + optional BSA sideTable
+  let noteY = y + 0.06;
+  if (data.oralPremed) {
+    const opH = 0.52 * scale;
+    slide.addShape('rect', {
+      x: rightNotesX,
+      y: noteY,
+      w: rightNotesW,
+      h: opH,
+      fill: { color: 'FFFFFF' },
+      line: { color: borderHex, pt: 1.2 },
+    });
+    slide.addText(
+      toRichTextProps(data.oralPremed, theme, {
+        fontSize: Math.max(9.5, fs - 0.5),
+        fontFace,
+        bold: true,
+      }),
+      { x: rightNotesX + 0.08, y: noteY + 0.03, w: rightNotesW - 0.16, h: opH - 0.06, margin: 0, valign: 'middle' }
+    );
+    noteY += opH + 0.14 * scale;
+  } else {
+    noteY = y + 0.48 * scale;
+  }
+
   data.sideNotes.forEach((note) => {
+    const isCyan = note.tone === 'cyan';
+    const isAlert = note.tone === 'alert';
     const toneColor =
       note.tone === 'green'
         ? theme.accentGreen
-        : note.tone === 'red'
+        : note.tone === 'red' || isAlert
         ? theme.accentRed
         : theme.textColor;
+    const nh = (note.text.includes('\n') ? 0.64 : 0.54) * scale;
+    if (isCyan || isAlert) {
+      slide.addShape('rect', {
+        x: rightNotesX,
+        y: noteY,
+        w: rightNotesW,
+        h: nh,
+        fill: { color: isAlert ? 'FFFF66' : headerBgHex },
+        line: { color: borderHex, pt: 1 },
+      });
+    }
     slide.addText(
       toRichTextProps(note.text, theme, {
-        fontSize: Math.max(10, fs),
+        fontSize: Math.max(9.5, fs - 0.3),
         fontFace,
         bold: true,
         defaultColor: toneColor,
       }),
-      { x: rightNotesX, y: noteY, w: rightNotesW, h: 0.62 * scale, margin: 0, valign: 'top' }
+      {
+        x: rightNotesX + (isCyan || isAlert ? 0.08 : 0),
+        y: noteY + 0.03,
+        w: rightNotesW - (isCyan || isAlert ? 0.16 : 0),
+        h: nh - 0.06,
+        margin: 0,
+        valign: isCyan || isAlert ? 'middle' : 'top',
+      }
     );
-    noteY += 0.78 * scale;
+    noteY += nh + 0.16 * scale;
   });
+
+  if (data.sideTable) {
+    if (data.sideTable.title) {
+      slide.addText(data.sideTable.title, {
+        x: rightNotesX,
+        y: noteY,
+        w: rightNotesW,
+        h: 0.24,
+        fontSize: 10.5,
+        fontFace,
+        bold: true,
+        margin: 0,
+      });
+      noteY += 0.26;
+    }
+    const stRows: PptxGenJS.TableRow[] = [
+      data.sideTable.columns.map((c) => ({
+        text: c,
+        options: {
+          bold: true,
+          fontSize: 10,
+          fontFace,
+          align: 'center' as const,
+          valign: 'middle' as const,
+          fill: { color: headerBgHex },
+        },
+      })),
+      ...data.sideTable.rows.map((r) =>
+        r.map((cell) => ({
+          text: cell,
+          options: {
+            bold: true,
+            fontSize: 10,
+            fontFace,
+            align: 'center' as const,
+            valign: 'middle' as const,
+            fill: { color: 'FFFFFF' },
+          },
+        }))
+      ),
+    ];
+    slide.addTable(stRows, {
+      x: rightNotesX,
+      y: noteY,
+      w: rightNotesW,
+      colW: Array(data.sideTable.columns.length).fill(
+        rightNotesW / Math.max(data.sideTable.columns.length, 1)
+      ),
+      border: { pt: 0.9, color: borderHex },
+      margin: [3, 4, 3, 4],
+    });
+  }
 
   // Render every Rp step in exact order with arrows between EVERY Rp
   data.steps.forEach((step, idx) => {
@@ -639,22 +979,7 @@ function renderInfusionSchedule(
       const attachBottom = isLast && Boolean(data.bottomRightCallout);
       const boxW = attachBottom ? w * 0.55 : leftW;
 
-      slide.addShape('rect', {
-        x,
-        y: curY,
-        w: boxW,
-        h: stepH,
-        fill: { color: 'FFFFFF' },
-        line: { color: borderHex, pt: 1.75 },
-      });
-      slide.addText(
-        toRichTextProps(step.box.lines.join('\n'), theme, {
-          fontSize: fs,
-          fontFace,
-          bold: true,
-        }),
-        { x: x + 0.08, y: curY + 0.03, w: boxW - 0.16, h: stepH - 0.06, margin: 0, valign: 'middle' }
-      );
+      drawRpBox(x, curY, boxW, stepH, step.box, fs);
 
       if (attachBottom && data.bottomRightCallout) {
         const cX = x + boxW + 0.18;
@@ -687,7 +1012,6 @@ function renderInfusionSchedule(
 
       curY += stepH;
 
-      // Down arrow to next Rp
       if (!isLast) {
         slide.addShape('line', {
           x: x + leftW * 0.48,
@@ -718,7 +1042,6 @@ function renderInfusionSchedule(
 
     const subArrowH = Math.max(0.12, arrowH * 0.75);
 
-    // Left parallel boxes
     let lY = curY;
     step.leftBoxes.forEach((box, bi) => {
       if (bi > 0) {
@@ -732,26 +1055,10 @@ function renderInfusionSchedule(
         lY += subArrowH;
       }
       const bH = estimateBoxH(box.lines, false) * scale;
-      slide.addShape('rect', {
-        x,
-        y: lY,
-        w: pLeftW,
-        h: bH,
-        fill: { color: 'FFFFFF' },
-        line: { color: borderHex, pt: 1.75 },
-      });
-      slide.addText(
-        toRichTextProps(box.lines.join('\n'), theme, {
-          fontSize: fs,
-          fontFace,
-          bold: true,
-        }),
-        { x: x + 0.08, y: lY + 0.03, w: pLeftW - 0.16, h: bH - 0.06, margin: 0, valign: 'middle' }
-      );
+      drawRpBox(x, lY, pLeftW, bH, box, fs);
       lY += bH;
     });
 
-    // Horizontal parallel line + label
     const firstLeftH = estimateBoxH(step.leftBoxes[0]?.lines ?? [''], false) * scale;
     slide.addText(step.connectorLabel ?? '並列', {
       x: x + pLeftW + 0.04,
@@ -772,7 +1079,6 @@ function renderInfusionSchedule(
       line: { color: borderHex, pt: 2 },
     });
 
-    // Right parallel boxes
     let rY = curY;
     let lastRightMidY = curY + firstLeftH * 0.5;
     step.rightBoxes.forEach((box, bi) => {
@@ -787,22 +1093,7 @@ function renderInfusionSchedule(
         rY += subArrowH;
       }
       const bH = estimateBoxH(box.lines, false) * scale;
-      slide.addShape('rect', {
-        x: pRightX,
-        y: rY,
-        w: pRightW,
-        h: bH,
-        fill: { color: 'FFFFFF' },
-        line: { color: borderHex, pt: 1.75 },
-      });
-      slide.addText(
-        toRichTextProps(box.lines.join('\n'), theme, {
-          fontSize: fs,
-          fontFace,
-          bold: true,
-        }),
-        { x: pRightX + 0.08, y: rY + 0.03, w: pRightW - 0.16, h: bH - 0.06, margin: 0, valign: 'middle' }
-      );
+      drawRpBox(pRightX, rY, pRightW, bH, box, fs);
       lastRightMidY = rY + bH / 2;
       rY += bH;
     });
@@ -811,7 +1102,6 @@ function renderInfusionSchedule(
     const stemX = x + pLeftW * 0.48;
 
     if (!isLast) {
-      // Main vertical arrow from bottom of left branch straight onto top border of next Rp
       slide.addShape('line', {
         x: stemX,
         y: lY,
@@ -819,7 +1109,6 @@ function renderInfusionSchedule(
         h: Math.max(0.14, nextY - lY),
         line: { color: borderHex, pt: 2.25, endArrowType: 'triangle' },
       });
-      // Merge arrow from left edge of last right box into main vertical stem
       const mergeLineY = Math.min(nextY - 0.08, Math.max(lY + 0.08, lastRightMidY));
       slide.addShape('line', {
         x: stemX,
@@ -832,6 +1121,28 @@ function renderInfusionSchedule(
 
     curY = nextY;
   });
+
+  if (data.oralInstruction) {
+    slide.addShape('rect', {
+      x,
+      y: Math.min(curY + 0.12, y + h - 0.44),
+      w: w * 0.62,
+      h: 0.4,
+      fill: { color: 'FFFFCC' },
+      line: { color: borderHex, pt: 1.2 },
+    });
+    slide.addText(
+      toRichTextProps(data.oralInstruction, theme, { fontSize: 11.5, fontFace, bold: true }),
+      {
+        x: x + 0.1,
+        y: Math.min(curY + 0.14, y + h - 0.42),
+        w: w * 0.62 - 0.2,
+        h: 0.36,
+        margin: 0,
+        valign: 'middle',
+      }
+    );
+  }
 }
 
 /* ==================== 3. Criteria List ==================== */
@@ -1720,6 +2031,98 @@ function renderDoseMatrix(
       color: stripHexHash(theme.textColor),
       margin: 0,
     });
+  }
+}
+
+/* ==================== 9. Info / Formula / Notice ==================== */
+function renderInfoNotice(
+  slide: PptxGenJS.Slide,
+  data: InfoNoticeSlide,
+  theme: DesignTheme,
+  fontFace: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+) {
+  const borderHex = stripHexHash(theme.borderColor);
+  const headerBgHex = stripHexHash(theme.tableHeaderBg);
+  const protoHex = stripHexHash(theme.protocolHeaderColor);
+
+  let curY = y + 0.1;
+  data.blocks.forEach((blk) => {
+    const style = blk.style ?? 'plain';
+    const lineCount =
+      blk.body.split('\n').reduce((s, l) => s + Math.max(1, Math.ceil(l.length / 40)), 0) +
+      (blk.heading ? 1.2 : 0);
+    const blkH = Math.max(0.9, Math.min(2.3, lineCount * 0.36 + 0.36));
+
+    if (style === 'formula' || style === 'callout' || style === 'alert') {
+      slide.addShape('roundRect', {
+        x: x + 0.12,
+        y: curY,
+        w: w - 0.24,
+        h: blkH,
+        rectRadius: 0.04,
+        fill: {
+          color:
+            style === 'alert'
+              ? 'FFFF66'
+              : style === 'callout'
+              ? headerBgHex
+              : 'F8FAFC',
+        },
+        line: {
+          color: style === 'callout' ? protoHex : borderHex,
+          pt: 1.5,
+        },
+      });
+    }
+
+    const runs: PptxTextItem[] = [];
+    if (blk.heading) {
+      runs.push({
+        text: blk.heading,
+        options: {
+          fontSize: 15,
+          fontFace,
+          bold: true,
+          color: stripHexHash(style === 'alert' ? theme.accentRed : theme.textColor),
+          breakLine: true,
+        },
+      });
+    }
+    runs.push(
+      ...toRichTextProps(blk.body, theme, {
+        fontSize: 14,
+        fontFace,
+        bold: true,
+        defaultColor: style === 'alert' ? theme.accentRed : theme.textColor,
+      })
+    );
+
+    slide.addText(runs, {
+      x: x + 0.26,
+      y: curY + 0.1,
+      w: w - 0.52,
+      h: blkH - 0.2,
+      margin: 0,
+      valign: 'middle',
+    });
+
+    curY += blkH + 0.22;
+  });
+
+  if (data.footerRef) {
+    slide.addText(
+      toRichTextProps(data.footerRef, theme, {
+        fontSize: 11.5,
+        fontFace,
+        defaultColor: '#475569',
+        align: 'right',
+      }),
+      { x, y: y + h - 0.32, w, h: 0.3, align: 'right', margin: 0 }
+    );
   }
 }
 

@@ -1,5 +1,10 @@
 import React from 'react';
-import type { DesignTheme, InfusionScheduleSlide } from '../../types/regimen';
+import type {
+  DesignTheme,
+  InfusionBox,
+  InfusionScheduleSlide,
+  InfusionSideNote,
+} from '../../types/regimen';
 import { RichTextView } from '../RichTextView';
 
 interface Props {
@@ -36,8 +41,90 @@ const DownArrow: React.FC<{ color: string; height?: number }> = ({
   );
 };
 
+const RpBoxView: React.FC<{
+  box: InfusionBox;
+  theme: DesignTheme;
+  isFinal?: boolean;
+}> = ({ box, theme, isFinal }) => {
+  const tone = box.tone ?? 'default';
+  const style: React.CSSProperties = {
+    borderColor: theme.borderColor,
+    backgroundColor:
+      tone === 'alert'
+        ? '#FFFF66'
+        : tone === 'cyan'
+        ? theme.tableHeaderBg
+        : '#FFFFFF',
+    color: tone === 'alert' ? theme.accentRed : undefined,
+  };
+  return (
+    <div
+      className={`infusion-box ${isFinal ? 'infusion-box-final' : ''} tone-${tone}`}
+      style={style}
+    >
+      {box.lines.map((line, li) => (
+        <div key={li} className="infusion-box-line">
+          <RichTextView
+            text={line}
+            theme={theme}
+            defaultColor={tone === 'alert' ? theme.accentRed : undefined}
+          />
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const SideNoteView: React.FC<{
+  note: InfusionSideNote;
+  theme: DesignTheme;
+}> = ({ note, theme }) => {
+  const tone = note.tone ?? 'default';
+  if (tone === 'cyan') {
+    return (
+      <div
+        className="infusion-side-box tone-cyan"
+        style={{
+          backgroundColor: theme.tableHeaderBg,
+          borderColor: theme.borderColor,
+        }}
+      >
+        <RichTextView text={note.text} theme={theme} />
+      </div>
+    );
+  }
+  if (tone === 'alert') {
+    return (
+      <div
+        className="infusion-side-box tone-alert"
+        style={{
+          backgroundColor: '#FFFF66',
+          borderColor: theme.borderColor,
+          color: theme.accentRed,
+        }}
+      >
+        <RichTextView
+          text={note.text}
+          theme={theme}
+          defaultColor={theme.accentRed}
+        />
+      </div>
+    );
+  }
+  const color =
+    tone === 'green'
+      ? theme.accentGreen
+      : tone === 'red'
+      ? theme.accentRed
+      : theme.textColor;
+  return (
+    <div className="infusion-side-note" style={{ color }}>
+      <RichTextView text={note.text} theme={theme} defaultColor={color} />
+    </div>
+  );
+};
+
 export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
-  // Compute density so slides with 6–8+ Rps auto-tighten cleanly without clipping
   const totalBoxes = slide.steps.reduce(
     (sum, s) =>
       sum +
@@ -54,34 +141,138 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
   }, 0);
 
   const densityClass =
-    totalBoxes >= 7 || totalLines >= 18
+    totalBoxes >= 7 || totalLines >= 17
       ? 'infusion-ultra'
       : totalBoxes >= 6 || totalLines >= 14
       ? 'infusion-compact'
       : '';
 
-  const arrowH = densityClass === 'infusion-ultra' ? 14 : densityClass === 'infusion-compact' ? 16 : 20;
+  const arrowH =
+    densityClass === 'infusion-ultra'
+      ? 12
+      : densityClass === 'infusion-compact'
+      ? 15
+      : 19;
 
+  /* ==================== Inpatient 2-Route Mode (メイン + 側管, e.g. CDDP Hydration) ==================== */
+  if (slide.layoutMode === 'main_side') {
+    return (
+      <div className={`infusion-layout infusion-mainside-mode ${densityClass}`}>
+        {/* Top oral premed & post-course oral notes */}
+        {(slide.oralPremed || slide.sideNotes.length > 0) && (
+          <div className="mainside-top-notes">
+            {slide.oralPremed && (
+              <div
+                className="infusion-oral-premed"
+                style={{ borderColor: theme.borderColor }}
+              >
+                <RichTextView text={slide.oralPremed} theme={theme} />
+              </div>
+            )}
+            <div className="mainside-top-side-notes">
+              {slide.sideNotes.map((n, idx) => (
+                <SideNoteView key={idx} note={n} theme={theme} />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Two-column route grid: メイン (left) + 側管 (right) */}
+        <div className="mainside-grid">
+          <div className="mainside-main-col">
+            <div className="mainside-col-header">
+              <span>{slide.mainInfusion?.label || 'メイン'}</span>
+              {slide.mainInfusion?.timeLabel && (
+                <span
+                  className="mainside-time-tag"
+                  style={{ color: theme.accentBlue }}
+                >
+                  {slide.mainInfusion.timeLabel}
+                </span>
+              )}
+            </div>
+            <div
+              className="infusion-box mainside-main-box"
+              style={{ borderColor: theme.borderColor }}
+            >
+              {(slide.mainInfusion?.lines ?? ['ソルデム 3A　1,000mL']).map(
+                (ln, li) => (
+                  <div key={li} className="infusion-box-line">
+                    <RichTextView text={ln} theme={theme} />
+                  </div>
+                )
+              )}
+            </div>
+          </div>
+
+          <div className="mainside-side-col">
+            <div className="mainside-col-header">
+              <span>側管</span>
+              {slide.sideTimeLabel && (
+                <span
+                  className="mainside-time-tag"
+                  style={{ color: theme.accentBlue }}
+                >
+                  {slide.sideTimeLabel}
+                </span>
+              )}
+            </div>
+            <div className="infusion-rp-chain">
+              {slide.steps.map((step, idx) => {
+                const isLast = idx === slide.steps.length - 1;
+                if (step.type !== 'single') return null;
+                return (
+                  <React.Fragment key={idx}>
+                    <RpBoxView box={step.box} theme={theme} isFinal={isLast} />
+                    {!isLast && (
+                      <div className="infusion-arrow-center">
+                        <DownArrow color={theme.borderColor} height={arrowH} />
+                      </div>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer note & optional flush banner */}
+        {(slide.footerNote || slide.bottomRightCallout) && (
+          <div className="mainside-footer-row">
+            {slide.footerNote && (
+              <div className="mainside-footer-note">
+                <RichTextView text={slide.footerNote} theme={theme} />
+              </div>
+            )}
+            {slide.bottomRightCallout && (
+              <div
+                className="infusion-callout infusion-callout-bottom"
+                style={{ backgroundColor: theme.calloutBg }}
+              >
+                <RichTextView text={slide.bottomRightCallout} theme={theme} />
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  /* ==================== Standard Mode (Outpatient / Parallel Flow) ==================== */
   const firstParallelIdx = slide.steps.findIndex((s) => s.type === 'parallel');
-  const lastStepIdx = slide.steps.length - 1;
-  const lastStep = slide.steps[lastStepIdx];
 
-  // Steps before the first parallel step share the upper area with sideNotes
-  const upperSingleCount =
-    firstParallelIdx >= 0
-      ? firstParallelIdx
-      : slide.bottomRightCallout && lastStep?.type === 'single' && slide.steps.length > 1
-      ? slide.steps.length - 1
-      : slide.steps.length;
+  // When there is NO parallel branch, keep ALL sequential Rps in one tight left column
+  // so tall right-side BSA tables or notes never create a gap between consecutive Rps!
+  const hasParallel = firstParallelIdx >= 0;
+  const upperSingleCount = hasParallel ? firstParallelIdx : slide.steps.length;
 
   const upperSteps = slide.steps.slice(0, upperSingleCount);
   const lowerSteps = slide.steps.slice(upperSingleCount);
-  const firstParallelStep =
-    firstParallelIdx >= 0 ? slide.steps[firstParallelIdx] : undefined;
+  const firstParallelStep = hasParallel ? slide.steps[firstParallelIdx] : undefined;
 
   return (
     <div className={`infusion-layout ${densityClass}`}>
-      {/* Upper section: sequential Rps on left + clinical sideNotes on right */}
+      {/* Upper section: sequential Rps on left + oralPremed / sideNotes / sideTable on right */}
       {(upperSteps.length > 0 || slide.topCallout) && (
         <div className="infusion-upper">
           <div className="infusion-left-col">
@@ -100,16 +291,11 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
                 const hasNext = i < upperSteps.length - 1 || lowerSteps.length > 0;
                 return (
                   <React.Fragment key={i}>
-                    <div
-                      className="infusion-box"
-                      style={{ borderColor: theme.borderColor }}
-                    >
-                      {step.box.lines.map((line, li) => (
-                        <div key={li} className="infusion-box-line">
-                          <RichTextView text={line} theme={theme} />
-                        </div>
-                      ))}
-                    </div>
+                    <RpBoxView
+                      box={step.box}
+                      theme={theme}
+                      isFinal={!hasParallel && i === upperSteps.length - 1}
+                    />
                     {hasNext && (
                       <div className="infusion-arrow-center">
                         <DownArrow color={theme.borderColor} height={arrowH} />
@@ -119,32 +305,86 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
                 );
               })}
             </div>
+
+            {/* When no parallel branch, place bottom flush callout & oral instruction right below the Rp chain */}
+            {!hasParallel && slide.bottomRightCallout && (
+              <div
+                className="infusion-callout infusion-callout-bottom"
+                style={{ backgroundColor: theme.calloutBg, marginTop: 12 }}
+              >
+                <RichTextView text={slide.bottomRightCallout} theme={theme} />
+              </div>
+            )}
+            {!hasParallel && slide.oralInstruction && (
+              <div
+                className="infusion-oral-instruction"
+                style={{ borderColor: theme.borderColor }}
+              >
+                <RichTextView text={slide.oralInstruction} theme={theme} />
+              </div>
+            )}
           </div>
 
           <div className="infusion-notes-col">
             <div className="infusion-notes-stack">
-              {slide.sideNotes.map((note, idx) => {
-                const color =
-                  note.tone === 'green'
-                    ? theme.accentGreen
-                    : note.tone === 'red'
-                    ? theme.accentRed
-                    : theme.textColor;
-                return (
-                  <div
-                    key={idx}
-                    className="infusion-side-note"
-                    style={{ color }}
+              {slide.oralPremed && (
+                <div
+                  className="infusion-oral-premed"
+                  style={{ borderColor: theme.borderColor }}
+                >
+                  <RichTextView text={slide.oralPremed} theme={theme} />
+                </div>
+              )}
+
+              {slide.sideNotes.map((note, idx) => (
+                <SideNoteView key={idx} note={note} theme={theme} />
+              ))}
+
+              {slide.sideTable && (
+                <div className="infusion-side-table-wrap">
+                  {slide.sideTable.title && (
+                    <div className="infusion-side-table-title">
+                      {slide.sideTable.title}
+                    </div>
+                  )}
+                  <table
+                    className="infusion-side-table"
+                    style={{ borderColor: theme.borderColor }}
                   >
-                    <RichTextView
-                      text={note.text}
-                      theme={theme}
-                      defaultColor={color}
-                    />
-                  </div>
-                );
-              })}
+                    <thead>
+                      <tr>
+                        {slide.sideTable.columns.map((col, ci) => (
+                          <th
+                            key={ci}
+                            style={{
+                              backgroundColor: theme.tableHeaderBg,
+                              borderColor: theme.borderColor,
+                            }}
+                          >
+                            {col}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {slide.sideTable.rows.map((row, ri) => (
+                        <tr key={ri}>
+                          {row.map((cell, ci) => (
+                            <td
+                              key={ci}
+                              style={{ borderColor: theme.borderColor }}
+                            >
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
+
             {firstParallelStep &&
               firstParallelStep.type === 'parallel' &&
               firstParallelStep.rightHeaderNote && (
@@ -180,7 +420,6 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
               )}
 
               <div className="infusion-parallel-grid">
-                {/* Left parallel column */}
                 <div className="infusion-parallel-left">
                   {step.leftBoxes.map((box, bi) => (
                     <React.Fragment key={bi}>
@@ -192,20 +431,10 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
                           />
                         </div>
                       )}
-                      <div
-                        className="infusion-box"
-                        style={{ borderColor: theme.borderColor }}
-                      >
-                        {box.lines.map((line, li) => (
-                          <div key={li} className="infusion-box-line">
-                            <RichTextView text={line} theme={theme} />
-                          </div>
-                        ))}
-                      </div>
+                      <RpBoxView box={box} theme={theme} />
                     </React.Fragment>
                   ))}
 
-                  {/* Vertical arrow down to next step (touching next box directly) + merge arrow from right branch */}
                   {!isLast && (
                     <div
                       className={`infusion-merge-stem ${
@@ -217,7 +446,6 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
                         viewBox="0 0 460 56"
                         preserveAspectRatio="none"
                       >
-                        {/* Main vertical arrow from left box straight into next box */}
                         <line
                           x1="184"
                           y1="0"
@@ -230,7 +458,6 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
                           points="177,44 191,44 184,56"
                           fill={theme.borderColor}
                         />
-                        {/* Horizontal merge arrow from right branch into main vertical stem */}
                         <line
                           x1="460"
                           y1="28"
@@ -248,7 +475,6 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
                   )}
                 </div>
 
-                {/* Parallel connector ("並列") */}
                 <div className="infusion-parallel-connector">
                   <div className="infusion-parallel-label">
                     {step.connectorLabel ?? '並列'}
@@ -270,7 +496,6 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
                   </svg>
                 </div>
 
-                {/* Right parallel column */}
                 <div className="infusion-parallel-right">
                   {step.rightBoxes.map((box, bi) => (
                     <React.Fragment key={bi}>
@@ -282,16 +507,7 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
                           />
                         </div>
                       )}
-                      <div
-                        className="infusion-box"
-                        style={{ borderColor: theme.borderColor }}
-                      >
-                        {box.lines.map((line, li) => (
-                          <div key={li} className="infusion-box-line">
-                            <RichTextView text={line} theme={theme} />
-                          </div>
-                        ))}
-                      </div>
+                      <RpBoxView box={box} theme={theme} />
                     </React.Fragment>
                   ))}
                 </div>
@@ -300,7 +516,6 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
           );
         }
 
-        // Single Rp step in lower section
         const attachBottomCallout = isLast && Boolean(slide.bottomRightCallout);
         return (
           <div key={localIdx} className="infusion-lower-single-wrap">
@@ -312,16 +527,7 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
               }
             >
               <div className="infusion-bottom-left">
-                <div
-                  className={`infusion-box ${isLast ? 'infusion-box-final' : ''}`}
-                  style={{ borderColor: theme.borderColor }}
-                >
-                  {step.box.lines.map((line, li) => (
-                    <div key={li} className="infusion-box-line">
-                      <RichTextView text={line} theme={theme} />
-                    </div>
-                  ))}
-                </div>
+                <RpBoxView box={step.box} theme={theme} isFinal={isLast} />
               </div>
 
               {attachBottomCallout && slide.bottomRightCallout && (
@@ -350,10 +556,20 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
         );
       })}
 
-      {/* Fallback bottom callout if final step was a parallel step */}
-      {slide.bottomRightCallout &&
-        (lowerSteps.length === 0 ||
-          lowerSteps[lowerSteps.length - 1]?.type === 'parallel') && (
+      {/* Oral dosing start instruction (when parallel branch is present) */}
+      {hasParallel && slide.oralInstruction && (
+        <div
+          className="infusion-oral-instruction"
+          style={{ borderColor: theme.borderColor }}
+        >
+          <RichTextView text={slide.oralInstruction} theme={theme} />
+        </div>
+      )}
+
+      {/* Fallback bottom callout when parallel branch is final */}
+      {hasParallel &&
+        slide.bottomRightCallout &&
+        lowerSteps[lowerSteps.length - 1]?.type === 'parallel' && (
           <div className="infusion-bottom-fallback">
             <div
               className="infusion-callout infusion-callout-bottom"
@@ -363,6 +579,12 @@ export const InfusionScheduleView: React.FC<Props> = ({ slide, theme }) => {
             </div>
           </div>
         )}
+
+      {slide.footerNote && (
+        <div className="mainside-footer-note" style={{ marginTop: 6 }}>
+          <RichTextView text={slide.footerNote} theme={theme} />
+        </div>
+      )}
     </div>
   );
 };

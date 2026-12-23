@@ -1,0 +1,355 @@
+import type { RegimenDeck } from '../types/regimen';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+import { SAMPLE_DECK_LIBRARY } from '../data/hospitalStandards';
+
+export type UserRole = 'admin' | 'editor' | 'viewer';
+
+export type RegimenStatus = 'draft' | 'review' | 'approved' | 'archived';
+
+export type RegimenCategory =
+  | '消化器'
+  | '泌尿器'
+  | '呼吸器'
+  | '血液'
+  | '乳腺'
+  | '婦人科'
+  | '頭頸部'
+  | 'その他';
+
+export const REGIMEN_CATEGORIES: RegimenCategory[] = [
+  '消化器',
+  '泌尿器',
+  '呼吸器',
+  '血液',
+  '乳腺',
+  '婦人科',
+  '頭頸部',
+  'その他',
+];
+
+export const STATUS_META: Record<
+  RegimenStatus,
+  { label: string; color: string; bg: string }
+> = {
+  draft: { label: '下書き', color: '#475569', bg: '#f1f5f9' },
+  review: { label: '確認中', color: '#b45309', bg: '#fef3c7' },
+  approved: { label: '承認済', color: '#047857', bg: '#d1fae5' },
+  archived: { label: '旧版', color: '#6b7280', bg: '#e5e7eb' },
+};
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  displayName: string;
+  department: string;
+  role: UserRole;
+}
+
+export interface RegimenRecord {
+  id: string;
+  protocolNumber: string;
+  regimenName: string;
+  cancerType: string;
+  category: RegimenCategory;
+  status: RegimenStatus;
+  version: number;
+  deck: RegimenDeck;
+  sourceDocument: string;
+  changeNote: string;
+  updatedAt: string;
+  createdAt: string;
+  approvedAt?: string | null;
+}
+
+export interface RegimenVersionRecord {
+  id: string;
+  regimenId: string;
+  version: number;
+  status: RegimenStatus;
+  changeNote: string;
+  deck: RegimenDeck;
+  savedAt: string;
+}
+
+const LOCAL_LIBRARY_KEY = 'regimen-slide-studio-library-v1';
+const LOCAL_VERSIONS_KEY = 'regimen-slide-studio-versions-v1';
+
+function inferCategory(cancerType = '', protocolNumber = ''): RegimenCategory {
+  if (protocolNumber.startsWith('34') || protocolNumber.startsWith('52')) return '消化器';
+  if (
+    protocolNumber.startsWith('50') ||
+    protocolNumber.startsWith('51') ||
+    protocolNumber.startsWith('54') ||
+    protocolNumber.startsWith('58')
+  ) {
+    return '泌尿器';
+  }
+  if (/大腸|結腸|直腸|胃|食道|膵|胆|肝/.test(cancerType)) return '消化器';
+  if (/尿路|膀胱|前立腺|腎/.test(cancerType)) return '泌尿器';
+  if (/肺/.test(cancerType)) return '呼吸器';
+  if (/リンパ腫|白血病|骨髄腫/.test(cancerType)) return '血液';
+  if (/乳癌|乳がん/.test(cancerType)) return '乳腺';
+  if (/卵巣|子宮/.test(cancerType)) return '婦人科';
+  return 'その他';
+}
+
+function seedLocalLibrary(): RegimenRecord[] {
+  const now = new Date().toISOString();
+  return SAMPLE_DECK_LIBRARY.map((item, idx) => {
+    const deck = item.build();
+    return {
+      id: `local-${item.id}`,
+      protocolNumber: deck.metadata.protocolNumber,
+      regimenName: deck.metadata.regimenName,
+      cancerType: deck.metadata.cancerType ?? '',
+      category: inferCategory(deck.metadata.cancerType, deck.metadata.protocolNumber),
+      status: idx === 0 ? 'approved' : idx === 3 ? 'draft' : 'review',
+      version: 1,
+      deck,
+      sourceDocument: deck.metadata.sourceDocument ?? '',
+      changeNote: '初期テンプレート登録',
+      createdAt: now,
+      updatedAt: now,
+      approvedAt: idx === 0 ? now : null,
+    };
+  });
+}
+
+function readLocalRecords(): RegimenRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_LIBRARY_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {
+    // Ignore
+  }
+  const seeded = seedLocalLibrary();
+  writeLocalRecords(seeded);
+  return seeded;
+}
+
+function writeLocalRecords(records: RegimenRecord[]) {
+  try {
+    localStorage.setItem(LOCAL_LIBRARY_KEY, JSON.stringify(records));
+  } catch {
+    // Ignore quota
+  }
+}
+
+function readLocalVersions(): Record<string, RegimenVersionRecord[]> {
+  try {
+    const raw = localStorage.getItem(LOCAL_VERSIONS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Ignore
+  }
+  return {};
+}
+
+function writeLocalVersions(map: Record<string, RegimenVersionRecord[]>) {
+  try {
+    localStorage.setItem(LOCAL_VERSIONS_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore
+  }
+}
+
+/* ==================== Supabase Row Mapping ==================== */
+interface SupabaseRegimenRow {
+  id: string;
+  protocol_number: string;
+  regimen_name: string;
+  cancer_type: string;
+  category: RegimenCategory;
+  status: RegimenStatus;
+  version: number;
+  deck_json: RegimenDeck;
+  source_document: string;
+  change_note: string;
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+}
+
+function mapSupabaseRow(row: SupabaseRegimenRow): RegimenRecord {
+  return {
+    id: row.id,
+    protocolNumber: row.protocol_number,
+    regimenName: row.regimen_name,
+    cancerType: row.cancer_type ?? '',
+    category: row.category ?? 'その他',
+    status: row.status,
+    version: row.version,
+    deck: row.deck_json,
+    sourceDocument: row.source_document ?? '',
+    changeNote: row.change_note ?? '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    approvedAt: row.approved_at,
+  };
+}
+
+/* ==================== Unified Repository API ==================== */
+export async function fetchUserProfile(userId: string): Promise<UserProfile | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, email, display_name, department, role')
+    .eq('id', userId)
+    .single();
+  if (error || !data) return null;
+  return {
+    id: data.id,
+    email: data.email,
+    displayName: data.display_name || data.email,
+    department: data.department || '薬剤部',
+    role: data.role as UserRole,
+  };
+}
+
+export async function listRegimens(): Promise<RegimenRecord[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    return readLocalRecords();
+  }
+  const { data, error } = await supabase
+    .from('regimens')
+    .select('*')
+    .order('updated_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data as SupabaseRegimenRow[]).map(mapSupabaseRow);
+}
+
+export async function saveRegimen(input: {
+  id?: string;
+  deck: RegimenDeck;
+  category: RegimenCategory;
+  status: RegimenStatus;
+  changeNote: string;
+  currentVersion?: number;
+}): Promise<RegimenRecord> {
+  const now = new Date().toISOString();
+  const nextVersion = input.id ? (input.currentVersion ?? 1) + 1 : 1;
+
+  if (!isSupabaseConfigured || !supabase) {
+    const records = readLocalRecords();
+    const id =
+      input.id ?? `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const existing = records.find((r) => r.id === id);
+    const nextRecord: RegimenRecord = {
+      id,
+      protocolNumber: input.deck.metadata.protocolNumber || 'XXXXX',
+      regimenName: input.deck.metadata.regimenName || '名称未設定レジメン',
+      cancerType: input.deck.metadata.cancerType ?? '',
+      category: input.category,
+      status: input.status,
+      version: nextVersion,
+      deck: structuredClone(input.deck),
+      sourceDocument: input.deck.metadata.sourceDocument ?? '',
+      changeNote: input.changeNote,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      approvedAt:
+        input.status === 'approved'
+          ? existing?.approvedAt ?? now
+          : existing?.approvedAt ?? null,
+    };
+
+    const updatedList = existing
+      ? records.map((r) => (r.id === id ? nextRecord : r))
+      : [nextRecord, ...records];
+    writeLocalRecords(updatedList);
+
+    // Record local version snapshot
+    const versions = readLocalVersions();
+    const history = versions[id] ?? [];
+    history.unshift({
+      id: `ver-${Date.now()}`,
+      regimenId: id,
+      version: nextVersion,
+      status: input.status,
+      changeNote: input.changeNote,
+      deck: structuredClone(input.deck),
+      savedAt: now,
+    });
+    versions[id] = history.slice(0, 30);
+    writeLocalVersions(versions);
+
+    return nextRecord;
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const payload = {
+    protocol_number: input.deck.metadata.protocolNumber || 'XXXXX',
+    regimen_name: input.deck.metadata.regimenName || '名称未設定レジメン',
+    cancer_type: input.deck.metadata.cancerType ?? '',
+    category: input.category,
+    status: input.status,
+    version: nextVersion,
+    deck_json: input.deck,
+    source_document: input.deck.metadata.sourceDocument ?? '',
+    change_note: input.changeNote,
+    updated_by: user?.id ?? null,
+    ...(input.status === 'approved'
+      ? { approved_by: user?.id ?? null, approved_at: now }
+      : {}),
+  };
+
+  if (input.id && !input.id.startsWith('local-')) {
+    const { data, error } = await supabase
+      .from('regimens')
+      .update(payload)
+      .eq('id', input.id)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return mapSupabaseRow(data as SupabaseRegimenRow);
+  }
+
+  const { data, error } = await supabase
+    .from('regimens')
+    .insert({ ...payload, created_by: user?.id ?? null })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return mapSupabaseRow(data as SupabaseRegimenRow);
+}
+
+export async function deleteRegimen(id: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) {
+    const records = readLocalRecords().filter((r) => r.id !== id);
+    writeLocalRecords(records);
+    return;
+  }
+  const { error } = await supabase.from('regimens').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function listRegimenVersions(
+  regimenId: string
+): Promise<RegimenVersionRecord[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    const map = readLocalVersions();
+    return map[regimenId] ?? [];
+  }
+  const { data, error } = await supabase
+    .from('regimen_versions')
+    .select('*')
+    .eq('regimen_id', regimenId)
+    .order('version', { ascending: false })
+    .limit(30);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    regimenId: row.regimen_id,
+    version: row.version,
+    status: row.status as RegimenStatus,
+    changeNote: row.change_note ?? '',
+    deck: row.deck_json as RegimenDeck,
+    savedAt: row.saved_at,
+  }));
+}

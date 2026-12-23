@@ -6,6 +6,7 @@ import type {
   DeckMetadata,
   DesignTheme,
   DoseMatrixSlide,
+  InfoNoticeSlide,
   NotesAndTableSlide,
   RegimenOverviewSlide,
   RegimenSlide,
@@ -101,9 +102,20 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
         </div>
       )}
 
-      {/* Main title */}
+      {/* Main title (auto-shrinks for long regimen names like 25+ chars to avoid ellipsis) */}
       {showMainTitle && (
-        <h1 className="slide-main-title" style={{ color: theme.titleColor }}>
+        <h1
+          className="slide-main-title"
+          style={{
+            color: theme.titleColor,
+            fontSize:
+              formattedTitle.length >= 29
+                ? `${Math.round(theme.titleSizePt * 1.333 * 0.72)}px`
+                : formattedTitle.length >= 23
+                ? `${Math.round(theme.titleSizePt * 1.333 * 0.84)}px`
+                : undefined,
+          }}
+        >
           {formattedTitle}
         </h1>
       )}
@@ -133,6 +145,9 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
         )}
         {slide.kind === 'dose_matrix' && (
           <DoseMatrixBody slide={slide} theme={theme} />
+        )}
+        {slide.kind === 'info_notice' && (
+          <InfoNoticeBody slide={slide} theme={theme} />
         )}
       </div>
 
@@ -177,11 +192,16 @@ const RegimenOverviewBody: React.FC<{
   const totalDrugRows = slide.groups.reduce((s, g) => s + g.drugs.length, 0);
   const isDense = totalDrugRows >= 6 || slide.groups.length >= 3;
   const manyDays = slide.scheduleDays.length >= 5;
-  const restStartIdx = computeTrailingRestStart(
-    slide.scheduleDays,
-    slide.scheduleRows,
-    slide.restLabel
+  const hasOralBars = slide.scheduleRows.some(
+    (r) => r.oralBars && r.oralBars.length > 0
   );
+  const restStartIdx = hasOralBars
+    ? -1
+    : computeTrailingRestStart(
+        slide.scheduleDays,
+        slide.scheduleRows,
+        slide.restLabel
+      );
   const restColSpan =
     restStartIdx >= 0 ? slide.scheduleDays.length - restStartIdx : 0;
 
@@ -279,6 +299,20 @@ const RegimenOverviewBody: React.FC<{
         })}
       </div>
 
+      {/* Optional blue sub-note below drug frame (e.g. Calvert式参照 / 体重30kg以下減量) */}
+      {slide.subNote && (
+        <div
+          className="overview-subnote"
+          style={{ color: theme.accentBlue }}
+        >
+          <RichTextView
+            text={slide.subNote}
+            theme={theme}
+            defaultColor={theme.accentBlue}
+          />
+        </div>
+      )}
+
       {/* Lower course schedule table */}
       <div className="overview-schedule-wrap">
         <table
@@ -313,29 +347,68 @@ const RegimenOverviewBody: React.FC<{
                 >
                   {row.label}
                 </td>
-                {slide.scheduleDays.map((_, di) => {
-                  if (restStartIdx >= 0 && di >= restStartIdx) {
-                    if (ri === 0 && di === restStartIdx) {
+                {row.oralBars && row.oralBars.length > 0
+                  ? (() => {
+                      const cells: React.ReactNode[] = [];
+                      let col = 0;
+                      const sorted = [...row.oralBars].sort(
+                        (a, b) => a.startCol - b.startCol
+                      );
+                      while (col < slide.scheduleDays.length) {
+                        const bar = sorted.find((b) => b.startCol === col);
+                        if (bar) {
+                          const span = Math.min(
+                            bar.span,
+                            slide.scheduleDays.length - col
+                          );
+                          const tone = bar.tone ?? 'oral';
+                          cells.push(
+                            <td
+                              key={col}
+                              colSpan={span}
+                              className={`schedule-oral-cell tone-${tone}`}
+                            >
+                              <div className={`schedule-oral-bar tone-${tone}`}>
+                                <RichTextView text={bar.label} theme={theme} />
+                              </div>
+                            </td>
+                          );
+                          col += span;
+                        } else {
+                          const mark = row.marks[col] ?? '';
+                          cells.push(
+                            <td key={col} className="schedule-mark-cell">
+                              <RichTextView text={mark} theme={theme} />
+                            </td>
+                          );
+                          col += 1;
+                        }
+                      }
+                      return cells;
+                    })()
+                  : slide.scheduleDays.map((_, di) => {
+                      if (restStartIdx >= 0 && di >= restStartIdx) {
+                        if (ri === 0 && di === restStartIdx) {
+                          return (
+                            <td
+                              key={di}
+                              rowSpan={slide.scheduleRows.length}
+                              colSpan={restColSpan}
+                              className="schedule-rest-cell"
+                            >
+                              {slide.restLabel}
+                            </td>
+                          );
+                        }
+                        return null;
+                      }
+                      const mark = row.marks[di] ?? '';
                       return (
-                        <td
-                          key={di}
-                          rowSpan={slide.scheduleRows.length}
-                          colSpan={restColSpan}
-                          className="schedule-rest-cell"
-                        >
-                          {slide.restLabel}
+                        <td key={di} className="schedule-mark-cell">
+                          <RichTextView text={mark} theme={theme} />
                         </td>
                       );
-                    }
-                    return null;
-                  }
-                  const mark = row.marks[di] ?? '';
-                  return (
-                    <td key={di} className="schedule-mark-cell">
-                      <RichTextView text={mark} theme={theme} />
-                    </td>
-                  );
-                })}
+                    })}
               </tr>
             ))}
           </tbody>
@@ -669,6 +742,50 @@ const DoseMatrixBody: React.FC<{
       {slide.footnote && (
         <div className="dose-matrix-footnote">
           <RichTextView text={slide.footnote} theme={theme} />
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ==================== 9. Info / Formula / Notice ==================== */
+const InfoNoticeBody: React.FC<{
+  slide: InfoNoticeSlide;
+  theme: DesignTheme;
+}> = ({ slide, theme }) => {
+  return (
+    <div className="info-notice-layout">
+      <div className="info-notice-blocks">
+        {slide.blocks.map((blk, idx) => {
+          const style = blk.style ?? 'plain';
+          return (
+            <div
+              key={idx}
+              className={`info-notice-block style-${style}`}
+              style={
+                style === 'callout'
+                  ? {
+                      backgroundColor: theme.tableHeaderBg,
+                      borderColor: theme.protocolHeaderColor,
+                    }
+                  : style === 'formula'
+                  ? { borderColor: theme.borderColor }
+                  : undefined
+              }
+            >
+              {blk.heading && (
+                <div className="info-notice-heading">{blk.heading}</div>
+              )}
+              <div className="info-notice-body">
+                <RichTextView text={blk.body} theme={theme} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {slide.footerRef && (
+        <div className="info-notice-footer">
+          <RichTextView text={slide.footerRef} theme={theme} />
         </div>
       )}
     </div>

@@ -1,6 +1,7 @@
 export type AspectRatio = '4:3' | '16:9';
 
 export type FontFamilyKey =
+  | 'ms-pgothic'
   | 'meiryo'
   | 'biz-udpgothic'
   | 'yu-gothic'
@@ -48,7 +49,8 @@ export type SlideKind =
   | 'flowchart_guide'
   | 'adverse_event_table'
   | 'notes_and_table'
-  | 'dose_matrix';
+  | 'dose_matrix'
+  | 'info_notice';
 
 export interface BaseSlide {
   id: string;
@@ -56,7 +58,7 @@ export interface BaseSlide {
   title: string;
   /** Optional suffix after 【title】, e.g. （FOLFIRI 療法 ①） */
   titleSuffix?: string;
-  /** Optional high-visibility course badge, e.g. "1コース目", "2コース目以降", "3コース目以降" */
+  /** Optional high-visibility top-right badge, e.g. "1コース目", "〔day 1〕", "〔エルプラットアレルギー対策時〕" */
   courseBadge?: string;
   /** Override bracket formatting for slides without 【】 */
   hideTitleBrackets?: boolean;
@@ -78,14 +80,30 @@ export interface RegimenDrugGroup {
   showBrace?: boolean;
 }
 
+/** Continuous horizontal bar inside a course schedule row (for oral drugs like S-1, Xeloda, Lonsurf) */
+export interface OralScheduleBar {
+  /** 0-based start column index within scheduleDays */
+  startCol: number;
+  /** Number of columns to span */
+  span: number;
+  /** Bar text, e.g. "14日間連日服用", "7日間休薬", "5日間内服" */
+  label: string;
+  /** Visual style: oral = #FFFFCC (pale yellow), cyan = #CCFFFF, rest = white/transparent */
+  tone?: 'oral' | 'cyan' | 'rest';
+}
+
 export interface CourseScheduleRow {
   label: string;
   marks: string[];
+  /** Optional oral dosing / rest bars replacing marks for oral anti-cancer agents */
+  oralBars?: OralScheduleBar[];
 }
 
 export interface RegimenOverviewSlide extends BaseSlide {
   kind: 'regimen_overview';
   groups: RegimenDrugGroup[];
+  /** Optional blue note under drug box (e.g. Calvert式参照 / 体重30kg以下減量) */
+  subNote?: string;
   scheduleDays: string[];
   scheduleRows: CourseScheduleRow[];
   restLabel?: string;
@@ -95,6 +113,8 @@ export interface RegimenOverviewSlide extends BaseSlide {
 /* ---------- 2. Infusion Schedule Flowchart (Slide 2) ---------- */
 export interface InfusionBox {
   lines: string[];
+  /** Optional box fill tone: alert = yellow bg + red text (allergy/IR prep), cyan = light cyan */
+  tone?: 'default' | 'alert' | 'cyan';
 }
 
 export type InfusionStep =
@@ -112,15 +132,39 @@ export type InfusionStep =
 
 export interface InfusionSideNote {
   text: string;
-  tone?: 'default' | 'green' | 'red';
+  tone?: 'default' | 'green' | 'red' | 'cyan' | 'alert';
+}
+
+export interface InfusionMiniTable {
+  title?: string;
+  columns: string[];
+  rows: string[][];
 }
 
 export interface InfusionScheduleSlide extends BaseSlide {
   kind: 'infusion_schedule';
+  /** standard = outpatient/general flow; main_side = inpatient 2-route (メイン + 側管, e.g. CDDP hydration) */
+  layoutMode?: 'standard' | 'main_side';
+  /** Left "メイン" infusion box used when layoutMode === 'main_side' */
+  mainInfusion?: {
+    label?: string;
+    timeLabel?: string;
+    lines: string[];
+  };
+  /** Right "側管" start time label used when layoutMode === 'main_side' */
+  sideTimeLabel?: string;
+  /** Oral premedication box shown at top-right (e.g. アプレピタント125mg 投与1〜1.5時間前) */
+  oralPremed?: string;
   topCallout?: string;
   steps: InfusionStep[];
   sideNotes: InfusionSideNote[];
+  /** Optional right-side BSA dosage table (S-1 / ゼローダ / ロンサーフ) */
+  sideTable?: InfusionMiniTable;
+  /** Optional bottom oral start instruction (e.g. 投与開始日の夕食後内服分から S-1を14日間連続内服) */
+  oralInstruction?: string;
   bottomRightCallout?: string;
+  /** Optional full-width footer note (e.g. シスプラチン投与前後1日間ハイドレーション注記) */
+  footerNote?: string;
 }
 
 /* ---------- 3. Criteria List (Slides 3, 4, 13) ---------- */
@@ -156,16 +200,6 @@ export interface BadgeTablesSlide extends BaseSlide {
 }
 
 /* ---------- 5. Flowchart / Visual Guide (Slide 6) ---------- */
-export interface FlowchartBranch {
-  trigger: string;
-  prompt?: string;
-  outcomes: {
-    label: string;
-    tone: 'action' | 'neutral' | 'warn' | 'stop';
-    detail?: string;
-  }[];
-}
-
 export interface MiniTable {
   title: string;
   columns: string[];
@@ -180,12 +214,9 @@ export interface ReferenceBox {
 export interface FlowchartGuideSlide extends BaseSlide {
   kind: 'flowchart_guide';
   mode: 'structured' | 'image';
-  /** Caption shown above diagram, e.g. 〔尿蛋白検査及び蛋白尿発現時の対処方法〕 */
   diagramTitle: string;
-  /** Used when mode === 'image' */
   imageDataUrl?: string;
   imageCaption?: string;
-  /** Used when mode === 'structured' */
   topBanner?: string;
   qualitativeBranches?: {
     condition: string;
@@ -212,9 +243,7 @@ export interface AdverseEventRow {
   gradeOrCondition: string;
   subCondition?: string;
   action: string;
-  /** Merge first column across N rows starting here (1 = no merge, 0 = covered by above) */
   firstColRowSpan?: number;
-  /** Merge action column across N rows starting here (1 = no merge, 0 = covered by above) */
   actionColRowSpan?: number;
 }
 
@@ -254,6 +283,19 @@ export interface DoseMatrixSlide extends BaseSlide {
   footnote?: string;
 }
 
+/* ---------- 9. Info / Formula / Hospital Notice Slide ---------- */
+export interface InfoNoticeBlock {
+  heading?: string;
+  body: string;
+  style?: 'plain' | 'formula' | 'callout' | 'alert';
+}
+
+export interface InfoNoticeSlide extends BaseSlide {
+  kind: 'info_notice';
+  blocks: InfoNoticeBlock[];
+  footerRef?: string;
+}
+
 export type RegimenSlide =
   | RegimenOverviewSlide
   | InfusionScheduleSlide
@@ -262,7 +304,8 @@ export type RegimenSlide =
   | FlowchartGuideSlide
   | AdverseEventTableSlide
   | NotesAndTableSlide
-  | DoseMatrixSlide;
+  | DoseMatrixSlide
+  | InfoNoticeSlide;
 
 export interface RegimenDeck {
   schemaVersion: '1.0';
@@ -282,13 +325,13 @@ export const SLIDE_TEMPLATES: SlideTemplateMeta[] = [
   {
     kind: 'regimen_overview',
     label: 'レジメン概要・コース表',
-    shortDesc: '投与薬剤・用量・時間枠と1コースの投与スケジュール表',
+    shortDesc: '投与薬剤・用量枠＋1コース日程表（多投与日・経口連日バー対応）',
     sampleRef: 'Slide 1',
   },
   {
     kind: 'infusion_schedule',
     label: '点滴スケジュール（フロー図）',
-    shortDesc: '前投薬〜メイン薬剤（並列対応）〜フラッシュの点滴フロー図',
+    shortDesc: 'Rp毎の矢印接続（並列対応・入院メイン/側管ハイドレーション対応）',
     sampleRef: 'Slide 2',
   },
   {
@@ -300,7 +343,7 @@ export const SLIDE_TEMPLATES: SlideTemplateMeta[] = [
   {
     kind: 'badge_tables',
     label: '薬剤バッジ付き基準表',
-    shortDesc: '青枠の薬剤ラベル＋水色ヘッダーの投与開始基準表',
+    shortDesc: '青枠の薬剤ラベル＋水色ヘッダーの投与開始・コース内基準表',
     sampleRef: 'Slide 5',
   },
   {
@@ -327,6 +370,12 @@ export const SLIDE_TEMPLATES: SlideTemplateMeta[] = [
     shortDesc: '初回・1段階・2段階減量の薬剤別用量一覧表と単位注記',
     sampleRef: 'Slide 11',
   },
+  {
+    kind: 'info_notice',
+    label: '計算式・注意事項・定型案内',
+    shortDesc: 'Calvert式（Jelliffe式）、ICI副作用対処定型、使用上の注意等',
+    sampleRef: '院内定型',
+  },
 ];
 
 export function createBlankSlide(kind: SlideKind): RegimenSlide {
@@ -350,25 +399,29 @@ export function createBlankSlide(kind: SlideKind): RegimenSlide {
         scheduleDays: ['1', '・・・', '21'],
         scheduleRows: [{ label: '薬剤A + B', marks: ['↓', '', ''] }],
         restLabel: '休薬',
-        footerNote: '3週間（21日間）を1コースとし投与を繰り返す。',
+        footerNote: '3 週間（21 日間）を 1 コースとし投与を繰り返す。',
       };
     case 'infusion_schedule':
       return {
         id,
         kind,
         title: '点滴スケジュール',
+        layoutMode: 'standard',
         topCallout: '◆{u:生理食塩液} {u:250mL} {u:でルートキープ}すること。',
         steps: [
           {
             type: 'single',
-            box: { lines: ['前投薬（制吐剤・デキサメタゾン等）　（15 分）'] },
+            box: {
+              lines: ['アロキシ点滴静注用バッグ 0.75mg 50mL', 'デキサート 3A（9.9mg）　（5 分）'],
+            },
           },
           {
             type: 'single',
             box: {
               lines: [
+                '生理食塩液 100mL',
                 '薬剤A 100mg/m²　（60 分）',
-                '{red:◆フィルター付き輸液セットを使用}',
+                '{red:◆フィルター付き輸液セット}を使用',
               ],
             },
           },
@@ -378,7 +431,7 @@ export function createBlankSlide(kind: SlideKind): RegimenSlide {
           },
         ],
         sideNotes: [
-          { text: '※ 投与後の支持療法・経口薬の指示を記載。', tone: 'default' },
+          { text: '※ 2-4 日目までデカドロン錠 8mg を投与すること。', tone: 'cyan' },
         ],
         bottomRightCallout: '◆終了時は必ずルートキープ輸液でフラッシュをすること。',
       };
@@ -394,9 +447,15 @@ export function createBlankSlide(kind: SlideKind): RegimenSlide {
             number: '3.',
             text: '主要臓器機能が保たれており、以下の基準を満たす症例',
             subCriteria: [
+              { label: '白血球数', value: '3,000/μL 以上' },
               { label: '好中球数', value: '1,500/μL 以上' },
               { label: '血小板数', value: '100,000/μL 以上' },
+              { label: 'ヘモグロビン値', value: '9.0g/dL 以上' },
             ],
+          },
+          {
+            number: '4.',
+            text: '適切なインフォームドコンセントに基づき患者から文書による同意が得られている症例',
           },
         ],
       };
@@ -409,7 +468,7 @@ export function createBlankSlide(kind: SlideKind): RegimenSlide {
           {
             badgeLabel: '薬剤A',
             columns: ['項目', '投与開始基準'],
-            colWidthsPct: [38, 62],
+            colWidthsPct: [40, 60],
             rows: [
               ['好中球数', '≧1,500/μL'],
               ['血小板数', '≧100,000/μL'],
@@ -469,7 +528,7 @@ export function createBlankSlide(kind: SlideKind): RegimenSlide {
               },
               {
                 gradeOrCondition: 'Grade 4',
-                action: '・投与を{blue:中止}する。',
+                action: '・投与を{blue-u:中止}する。',
               },
             ],
           },
@@ -504,6 +563,20 @@ export function createBlankSlide(kind: SlideKind): RegimenSlide {
           ['2 段階減量レベル', '60', '300'],
         ],
         unitLabel: '(mg/m²)',
+      };
+    case 'info_notice':
+      return {
+        id,
+        kind,
+        title: '注意事項',
+        blocks: [
+          {
+            heading: '投与にあたっての注意',
+            body: '本療法は緊急時に十分対応できる医療施設において、がん化学療法に十分な知識・経験を持つ医師のもとで実施すること。',
+            style: 'plain',
+          },
+        ],
+        footerRef: '詳細は院内ホームページのがん化学療法プロトコール・マニュアルを参照すること。',
       };
   }
 }
