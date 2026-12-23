@@ -71,8 +71,30 @@ export interface RegimenVersionRecord {
   savedAt: string;
 }
 
+export interface PolicyBatchRollbackItem {
+  id: string;
+  protocolNumber: string;
+  regimenName: string;
+  prevVersion: number;
+  prevChangeNote: string;
+  prevDeck: RegimenDeck;
+}
+
+export interface PolicyBatchRecord {
+  id: string;
+  ruleType: 'text_replace' | 'callout_sync' | 'theme_sync';
+  summary: string;
+  rulePayload: Record<string, unknown>;
+  affectedCount: number;
+  affectedRegimenIds: string[];
+  rollbackSnapshots: PolicyBatchRollbackItem[];
+  rolledBackAt: string | null;
+  executedAt: string;
+}
+
 const LOCAL_LIBRARY_KEY = 'regimen-slide-studio-library-v1';
 const LOCAL_VERSIONS_KEY = 'regimen-slide-studio-versions-v1';
+const LOCAL_BATCHES_KEY = 'regimen-slide-studio-policy-batches-v1';
 
 function inferCategory(cancerType = '', protocolNumber = ''): RegimenCategory {
   if (protocolNumber.startsWith('34') || protocolNumber.startsWith('52')) return '消化器';
@@ -352,4 +374,165 @@ export async function listRegimenVersions(
     deck: row.deck_json as RegimenDeck,
     savedAt: row.saved_at,
   }));
+}
+
+/* ==================== Bulk Hospital Policy Revision & Rollback ==================== */
+function readLocalBatches(): PolicyBatchRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_BATCHES_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // Ignore
+  }
+  return [];
+}
+
+function writeLocalBatches(batches: PolicyBatchRecord[]) {
+  try {
+    localStorage.setItem(LOCAL_BATCHES_KEY, JSON.stringify(batches.slice(0, 25)));
+  } catch {
+    // Ignore
+  }
+}
+
+export async function listPolicyBatches(): Promise<PolicyBatchRecord[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    return readLocalBatches();
+  }
+  const { data, error } = await supabase
+    .from('policy_change_batches')
+    .select('*')
+    .order('executed_at', { ascending: false })
+    .limit(25);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    ruleType: row.rule_type,
+    summary: row.summary,
+    rulePayload: row.rule_payload ?? {},
+    affectedCount: row.affected_count ?? 0,
+    affectedRegimenIds: row.affected_regimen_ids ?? [],
+    rollbackSnapshots: (row.rollback_snapshots ?? []) as PolicyBatchRollbackItem[],
+    rolledBackAt: row.rolled_back_at ?? null,
+    executedAt: row.executed_at,
+  }));
+}
+
+export async function executeBulkPolicyRevision(input: {
+  ruleType: 'text_replace' | 'callout_sync' | 'theme_sync';
+  summary: string;
+  rulePayload: Record<string, unknown>;
+  items: { record: RegimenRecord; nextDeck: RegimenDeck }[];
+}): Promise<PolicyBatchRecord> {
+  const now = new Date().toISOString();
+  const rollbackSnapshots: PolicyBatchRollbackItem[] = input.items.map(
+    ({ record }) => ({
+      id: record.id,
+      protocolNumber: record.protocolNumber,
+      regimenName: record.regimenName,
+      prevVersion: record.version,
+      prevChangeNote: record.changeNote,
+      prevDeck: structuredClone(record.deck),
+    })
+  );
+
+  // Update every selected regimen (auto-bumping version & saving audit trail)
+  for (const { record, nextDeck } of input.items) {
+    await saveRegimen({
+      id: record.id,
+      deck: nextDeck,
+      category: record.category,
+      status: record.status,
+      changeNote: `[一括改訂] ${input.summary}`,
+      currentVersion: record.version,
+    });
+  }
+
+  const affectedIds = input.items.map((i) => i.record.id);
+
+  if (!isSupabaseConfigured || !supabase) {
+    const batch: PolicyBatchRecord = {
+      id: `batch-${Date.now()}`,
+      ruleType: input.ruleType,
+      summary: input.summary,
+      rulePayload: input.rulePayload,
+      affectedCount: input.items.length,
+      affectedRegimenIds: affectedIds,
+      rollbackSnapshots,
+      rolledBackAt: null,
+      executedAt: now,
+    };
+    const prev = readLocalBatches();
+    writeLocalBatches([batch, ...prev]);
+    return batch;
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const { data, error } = await supabase
+    .from('policy_change_batches')
+    .insert({
+      rule_type: input.ruleType,
+      summary: input.summary,
+      rule_payload: input.rulePayload,
+      affected_count: input.items.length,
+      affected_regimen_ids: affectedIds,
+      rollback_snapshots: rollbackSnapshots,
+      executed_by: user?.id ?? null,
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+
+  return {
+    id: data.id,
+    ruleType: data.rule_type,
+    summary: data.summary,
+    rulePayload: data.rule_payload ?? {},
+    affectedCount: data.affected_count ?? 0,
+    affectedRegimenIds: data.affected_regimen_ids ?? [],
+    rollbackSnapshots: (data.rollback_snapshots ?? []) as PolicyBatchRollbackItem[],
+    rolledBackAt: data.rolled_back_at ?? null,
+    executedAt: data.executed_at,
+  };
+}
+
+export async function rollbackPolicyBatch(
+  batch: PolicyBatchRecord,
+  currentRecords: RegimenRecord[]
+): Promise<number> {
+  const byId = new Map(currentRecords.map((r) => [r.id, r]));
+  let restoredCount = 0;
+
+  for (const snap of batch.rollbackSnapshots) {
+    const cur = byId.get(snap.id);
+    if (!cur) continue;
+    await saveRegimen({
+      id: cur.id,
+      deck: snap.prevDeck,
+      category: cur.category,
+      status: cur.status,
+      changeNote: `[一括ロールバック] ${batch.summary} を v${snap.prevVersion} 相当へ復元`,
+      currentVersion: cur.version,
+    });
+    restoredCount += 1;
+  }
+
+  const now = new Date().toISOString();
+  if (!isSupabaseConfigured || !supabase) {
+    const updated = readLocalBatches().map((b) =>
+      b.id === batch.id ? { ...b, rolledBackAt: now } : b
+    );
+    writeLocalBatches(updated);
+    return restoredCount;
+  }
+
+  const { error } = await supabase
+    .from('policy_change_batches')
+    .update({ rolled_back_at: now })
+    .eq('id', batch.id);
+  if (error) throw new Error(error.message);
+  return restoredCount;
 }

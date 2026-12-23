@@ -21,6 +21,7 @@ interface RegimenLibraryViewProps {
   onDuplicateRecord: (rec: RegimenRecord) => void;
   onDeleteRecord: (rec: RegimenRecord) => void;
   onOpenHistory: (rec: RegimenRecord) => void;
+  onOpenBulkPolicy: () => void;
   onRefresh: () => void;
 }
 
@@ -35,6 +36,7 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
   onDuplicateRecord,
   onDeleteRecord,
   onOpenHistory,
+  onOpenBulkPolicy,
   onRefresh,
 }) => {
   const [search, setSearch] = useState('');
@@ -97,6 +99,14 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
           </div>
 
           <div className="library-head-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onOpenBulkPolicy}
+              title="院内規定変更に伴う全レジメン一括置換・デザイン統一・ロールバック"
+            >
+              <span>全レジメン一括改訂</span>
+            </button>
             <button
               type="button"
               className="btn btn-secondary"

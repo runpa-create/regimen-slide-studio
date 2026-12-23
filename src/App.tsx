@@ -41,6 +41,7 @@ import {
   SaveRegimenModal,
   VersionHistoryModal,
 } from './components/SaveAndHistoryModals';
+import { BulkPolicyModal } from './components/BulkPolicyModal';
 import {
   exportDeckToPptx,
   getSlidePreviewLabel,
@@ -110,6 +111,7 @@ export default function App() {
   const [showGuides, setShowGuides] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -726,6 +728,7 @@ export default function App() {
           onDuplicateRecord={handleDuplicateRecord}
           onDeleteRecord={handleDeleteRecord}
           onOpenHistory={handleOpenHistory}
+          onOpenBulkPolicy={() => setShowBulkModal(true)}
           onRefresh={refreshLibrary}
         />
       ) : (
@@ -1059,13 +1062,25 @@ export default function App() {
           >
             <div className="modal-header">
               <h2>院内抗がん剤プロトコール作成規定（既存65件解析ベース）</h2>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setShowRulesModal(false)}
-              >
-                閉じる
-              </button>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setShowRulesModal(false);
+                    setShowBulkModal(true);
+                  }}
+                >
+                  全レジメン一括改訂を開く
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setShowRulesModal(false)}
+                >
+                  閉じる
+                </button>
+              </div>
             </div>
             <div className="rules-list">
               {HOSPITAL_RULES_SUMMARY.map((sec, idx) => (
@@ -1081,6 +1096,30 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Bulk Hospital Policy Revision Modal */}
+      {showBulkModal && (
+        <BulkPolicyModal
+          records={records}
+          currentTheme={deck.theme}
+          isCloud={isSupabaseConfigured}
+          userRole={profile?.role ?? 'admin'}
+          onClose={() => setShowBulkModal(false)}
+          onCompleted={async (msg) => {
+            const list = await listRegimens();
+            setRecords(list);
+            if (activeRecordId) {
+              const updatedActive = list.find((r) => r.id === activeRecordId);
+              if (updatedActive) {
+                setDeck(structuredClone(updatedActive.deck));
+                setActiveVersion(updatedActive.version);
+                setHasUnsavedChanges(false);
+              }
+            }
+            showToast(msg);
+          }}
+        />
       )}
 
       {/* Toast Notification */}
