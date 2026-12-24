@@ -113,6 +113,71 @@ export const HOSPITAL_BULK_POLICY_PRESETS: PolicyPreset[] = [
     slideKind: 'infusion_schedule',
     suggestedNote: '院内規定改訂：終了時フラッシュ帯の定型文を統一',
   },
+  {
+    id: 'calvert-typo-fix',
+    label: '誤字修正：血性Cr → 血清クレアチニン',
+    desc: 'Calvert式スライド内の「血性クレアチニン」誤記を「血清クレアチニン」へ一括修正',
+    ruleType: 'text_replace',
+    textRule: {
+      findText: '血性クレアチニン',
+      replaceText: '血清クレアチニン',
+      useRegex: false,
+    },
+    slideKind: 'all',
+    suggestedNote: '誤記修正：Calvert式スライド「血性クレアチニン」→「血清クレアチニン」一括訂正',
+  },
+  {
+    id: 'famotidine-fix',
+    label: '誤記修正：ファモチジン1A（50mg）/ファモシジン',
+    desc: '前投薬ファモチジンの規格誤記（50mg→20mg）および「ファモシジン」誤字を一括訂正',
+    ruleType: 'text_replace',
+    textRule: {
+      findText: '(?:ファモチジン\\s*1A\\s*[（(]50mg[）)]|ファモシジン\\s*1A\\s*[（(](?:50|20)mg[）)])',
+      replaceText: 'ファモチジン 1A（20mg）',
+      useRegex: true,
+    },
+    slideKind: 'infusion_schedule',
+    suggestedNote: '安全監査訂正：前投薬ファモチジン1A規格誤記（50mg→20mg）および表記誤字を一括修正',
+  },
+  {
+    id: 'bev-to-generic',
+    label: 'アバスチン → ベバシズマブ統一',
+    desc: 'バイオシミラー採用等に合わせ「アバスチン」表記を一般名「ベバシズマブ」へ統一',
+    ruleType: 'text_replace',
+    textRule: {
+      findText: 'アバスチン',
+      replaceText: 'ベバシズマブ',
+      useRegex: false,
+    },
+    slideKind: 'all',
+    suggestedNote: '院内採用薬変更：アバスチンをベバシズマブ表記へ一括統一',
+  },
+  {
+    id: 'keytruda-to-generic',
+    label: 'キイトルーダ → ペムブロリズマブ統一',
+    desc: '製品名「キイトルーダ」を一般名「ペムブロリズマブ」へ一括統一',
+    ruleType: 'text_replace',
+    textRule: {
+      findText: 'キイトルーダ',
+      replaceText: 'ペムブロリズマブ',
+      useRegex: false,
+    },
+    slideKind: 'all',
+    suggestedNote: '表記統一：キイトルーダを一般名ペムブロリズマブへ一括統一',
+  },
+  {
+    id: 'halfwidth-ptx-fix',
+    label: '半角カタカナ修正：ﾊﾟｸﾘﾀｷｾﾙ → パクリタキセル',
+    desc: '旧PPT由来の半角カタカナ薬剤名を全角へ一括統一',
+    ruleType: 'text_replace',
+    textRule: {
+      findText: 'ﾊﾟｸﾘﾀｷｾﾙ',
+      replaceText: 'パクリタキセル',
+      useRegex: false,
+    },
+    slideKind: 'all',
+    suggestedNote: '表記統一：半角カタカナ「ﾊﾟｸﾘﾀｷｾﾙ」を全角へ修正',
+  },
 ];
 
 // Keys inside slide JSON that represent structural metadata and must NEVER be text-replaced

@@ -981,7 +981,7 @@ export default function App() {
               </button>
             </div>
             <div className="modal-section-label">
-              院内定型スライド（65件実績ベース・ワンクリック追加）
+              院内定型スライド（103件実績ベース・ワンクリック追加）
             </div>
             <div className="template-grid" style={{ marginBottom: 16 }}>
               {HOSPITAL_SLIDE_PRESETS.map((preset) => (
@@ -1061,7 +1061,7 @@ export default function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-header">
-              <h2>院内抗がん剤プロトコール作成規定（既存65件解析ベース）</h2>
+              <h2>院内抗がん剤プロトコール作成規定（既存103件解析ベース）</h2>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"

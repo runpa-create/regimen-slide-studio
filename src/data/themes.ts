@@ -14,7 +14,7 @@ export const FONT_FAMILY_OPTIONS: {
   },
   {
     key: 'ms-pgothic',
-    label: 'ＭＳ Ｐゴシック（院内既存65件の標準書体）',
+    label: 'ＭＳ Ｐゴシック（院内既存103件の標準書体）',
     css: '"MS PGothic", "ＭＳ Ｐゴシック", "Meiryo", sans-serif',
     pptx: 'ＭＳ Ｐゴシック',
   },
@@ -45,7 +45,7 @@ export function getFontMeta(key: FontFamilyKey) {
 export const THEME_PRESETS: DesignTheme[] = [
   {
     id: 'hospital-standard',
-    name: '標準プロトコール（院内65件準拠）',
+    name: '標準プロトコール（院内103件準拠）',
     aspectRatio: '4:3',
     fontFamily: 'meiryo',
     protocolHeaderColor: '#008B8B',
