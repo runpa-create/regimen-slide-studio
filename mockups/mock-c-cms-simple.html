@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
+  <title>がん化学療法レジメン一覧【案C：既存病院HP・CMS埋め込み軽量アコーディオン型】</title>
+  <style>
+    body {
+      margin: 0; font-family: "Meiryo", "BIZ UDPGothic", sans-serif;
+      color: #222; background: #fff; line-height: 1.7;
+    }
+    .mock-ribbon {
+      background: #334155; color: #f1f5f9; font-size: 12px;
+      padding: 6px 16px; display: flex; justify-content: space-between;
+    }
+    .mock-ribbon strong { color: #fde047; }
+    .cms-wrap { max-width: 920px; margin: 28px auto; padding: 0 20px 60px; }
+    h1 {
+      font-size: 22px; border-bottom: 3px solid #1d4ed8; padding-bottom: 8px;
+      margin: 0 0 14px; color: #1e3a8a;
+    }
+    h2 {
+      font-size: 16px; background: #eff6ff; border-left: 5px solid #1d4ed8;
+      padding: 7px 12px; margin: 26px 0 12px; color: #1e3a8a;
+    }
+    .notice-box {
+      border: 1px solid #94a3b8; background: #f8fafc; padding: 14px 18px;
+      font-size: 13.5px; margin-bottom: 18px;
+    }
+    .notice-box label {
+      display: flex; align-items: center; gap: 8px; margin-top: 10px;
+      font-weight: 700; color: #1e3a8a; cursor: pointer;
+    }
+    .info-table {
+      width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 18px;
+    }
+    .info-table th, .info-table td {
+      border: 1px solid #cbd5e1; padding: 9px 12px; text-align: left; vertical-align: top;
+    }
+    .info-table th { background: #f1f5f9; width: 28%; font-weight: 700; }
+
+    .reg-area.hidden { display: none; }
+    .search-inline {
+      width: 100%; padding: 8px 10px; font-size: 13.5px;
+      border: 1px solid #94a3b8; margin-bottom: 14px;
+    }
+    details.dept-acc {
+      border: 1px solid #cbd5e1; margin-bottom: 12px; background: #fff;
+    }
+    details.dept-acc > summary {
+      background: #f1f5f9; padding: 10px 14px; font-weight: 700; font-size: 14.5px;
+      cursor: pointer; list-style: none; display: flex; justify-content: space-between;
+    }
+    details.dept-acc[open] > summary { background: #dbeafe; color: #1e3a8a; }
+    .list-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .list-table th, .list-table td {
+      border-top: 1px solid #e2e8f0; padding: 9px 10px; text-align: left; vertical-align: top;
+    }
+    .list-table th { background: #f8fafc; font-size: 12px; color: #475569; }
+    .toggle-detail {
+      color: #1d4ed8; text-decoration: underline; background: none; border: none;
+      cursor: pointer; font-size: 12.5px; font-weight: 700; padding: 0;
+    }
+    .inline-detail {
+      display: none; background: #fafafa; padding: 12px 14px;
+      border-left: 3px solid #1d4ed8; margin-top: 8px; font-size: 12.5px;
+    }
+    .inline-detail.open { display: block; }
+    .tag-em {
+      display: inline-block; padding: 1px 6px; font-size: 11px;
+      border: 1px solid #cbd5e1; background: #fff; font-weight: 700;
+    }
+    .tag-hec { border-color: #ef4444; color: #b91c1c; background: #fef2f2; }
+    .tag-mec { border-color: #f97316; color: #c2410c; background: #fff7ed; }
+  </style>
+</head>
+<body>
+  <div class="mock-ribbon">
+    <span>モックアップ <strong>案C：既存病院HP・CMS埋め込み軽量アコーディオン型</strong></span>
+    <span>WordPress等の既存病院サイトにそのままコピペ／1ファイル配置できる最小構成</span>
+  </div>
+
+  <div class="cms-wrap">
+    <h1>外来がん化学療法レジメン一覧（保険薬局・医療関係者向け）</h1>
+    <p style="font-size:13.5px;">
+      当院では、地域の保険薬局と連携し、外来でがん薬物療法を受けられる患者さんにより安全で質の高い医療を提供するため、院内レジメン審査委員会で承認された標準レジメンを公開しています。（最終更新：2026年12月25日）
+    </p>
+
+    <h2>1. 薬薬連携窓口・トレーシングレポート・研修会のご案内（連携充実加算関連）</h2>
+    <table class="info-table">
+      <tr>
+        <th>レジメン照会・相談窓口</th>
+        <td>
+          <strong>平日（8:30〜17:00）：</strong>薬剤部 外来化学療法担当　TEL 0XX-XXX-XXXX<br />
+          <strong>夜間・休日（緊急時）：</strong>救急外来（代表）TEL 0XX-XXX-XXXX
+        </td>
+      </tr>
+      <tr>
+        <th>トレーシングレポート<br>（服薬情報提供書）</th>
+        <td>
+          副作用モニタリング・残薬・アドヒアランス等の情報共有は下記様式にてFAX送付してください。<br />
+          <a href="#" onclick="alert('PDF様式ダウンロード');return false;">▶ がん化学療法専用トレーシングレポート（PDF）</a> ／
+          <a href="#" onclick="alert('Word様式ダウンロード');return false;">▶ Word版</a><br />
+          <strong>送付先FAX：0XX-XXX-YYYY</strong>（※緊急の疑義照会は電話にてご連絡ください）
+        </td>
+      </tr>
+      <tr>
+        <th>地域保険薬局向け研修会</th>
+        <td>
+          年1回以上開催（オンライン併用）。次回予定：2027年2月18日（木）18:30〜<br />
+          <a href="#" onclick="alert('研修会案内ページへ');return false;">▶ 開催案内・参加申込はこちら</a>
+        </td>
+      </tr>
+    </table>
+
+    <h2>2. レジメン閲覧にあたっての同意事項</h2>
+    <div class="notice-box">
+      1. 公開レジメンは地域の保険薬局薬剤師等の医療従事者向けであり、一般・患者さん向けではありません。<br />
+      2. 標準的な治療スケジュールであり、患者さんの状態により実際の投与量・日程・支持療法は変更される場合があります。<br />
+      3. 掲載内容の無断転用・再配布を禁じます。
+      <label>
+        <input type="checkbox" id="agreeChk" />
+        上記の内容に同意し、医療従事者としてレジメン一覧を表示する
+      </label>
+    </div>
+
+    <div class="reg-area hidden" id="regArea">
+      <h2>3. 診療科別 公開レジメン一覧（承認済 103 件より抜粋）</h2>
+      <input type="search" id="kw" class="search-inline" placeholder="キーワード絞り込み（例：34094、パクリタキセル、ドキシル、レンビマ）" />
+      <div id="accWrap"></div>
+    </div>
+  </div>
+
+  <script>
+    const GROUPS = [
+      {
+        dept: "消化器（大腸癌・食道癌等：37件）",
+        items: [
+          {
+            no: "34094", cancer: "大腸癌", name: "FOLFIRI + サイラムザ療法", cycle: "14日", emetic: "中等度 (MEC)", emCls: "tag-mec", updated: "2026/12/23",
+            summary: "サイラムザ 8mg/kg（フィルター必須）→ イリノテカン 150mg/m² ∥ LV 200mg/m² → 5-FU 400mg/m² 急速＋2,400mg/m² 46h持続静注。",
+            support: "前投薬：アロキシ0.75mg＋ポララミン5mg＋デキサート9.9mg ／ 後日：day2-4 デカドロン錠8mg。注意点：遅発性下痢・46hポンプ抜針・高血圧・尿蛋白。"
+          },
+          {
+            no: "34150", cancer: "大腸癌", name: "S-1 + エルプラット（SOX）療法", cycle: "21日", emetic: "中等度 (MEC)", emCls: "tag-mec", updated: "2026/12/23",
+            summary: "day1 エルプラット 130mg/m²（120分）＋ S-1 day1夕食後〜14日間連日内服・7日間休薬。",
+            support: "前投薬：アプレピタント125mg＋グラニセトロン3mg＋デキサート6.6mg ／ 後日：day2-3 アプレピタント80mg、day2-4 デカドロン4mg。注意点：寒冷刺激しびれ・S-1休薬期間確認。"
+          }
+        ]
+      },
+      {
+        dept: "泌尿器（尿路上皮癌・前立腺癌・腎細胞癌：28件）",
+        items: [
+          {
+            no: "51020", cancer: "尿路上皮癌", name: "ゲムシタビン + シスプラチン（GC）療法", cycle: "28日", emetic: "高度 (HEC)", emCls: "tag-hec", updated: "2026/12/23",
+            summary: "day1,8,15 ゲムシタビン 1,000mg/m²（30分厳守）＋ day2 シスプラチン 70mg/m²（120分・ハイドレーション）。",
+            support: "day2 前投薬：アプレピタント125mg＋パロノセトロン0.75mg＋デキサート9.9mg ／ day3-4 アプレピタント80mg、day3-5 デカドロン8mg。注意点：遅延性悪心・腎機能・血小板減少。"
+          }
+        ]
+      },
+      {
+        dept: "婦人科（子宮体癌・卵巣癌・子宮頸癌・絨毛性疾患等：38件）",
+        items: [
+          {
+            no: "61041", cancer: "子宮体癌", name: "キイトルーダ（3週ごと）＋レンビマ療法", cycle: "21日", emetic: "最小度", emCls: "", updated: "2026/12/25",
+            summary: "day1 ペムブロリズマブ 200mg/body（30分・フィルター必須・生食100mLルートキープ）＋ レンビマ 20mg 1日1回連日内服。",
+            support: "注意点：家庭血圧モニタリング（高血圧）・尿蛋白・手足症候群・免疫関連有害事象（irAE：肺炎/大腸炎/甲状腺/1型糖尿病等）。"
+          },
+          {
+            no: "65030", cancer: "卵巣癌", name: "パクリタキセル + カルボプラチン（TC）療法", cycle: "21日", emetic: "中等度 (MEC)", emCls: "tag-mec", updated: "2026/12/25",
+            summary: "パクリタキセル 175mg/m²（180分・0.22μmフィルター必須）＋ カルボプラチン AUC 5（60分・Calvert/Jelliffe式 eGFR上限125）。",
+            support: "前投薬：PTX30分前レスタミン50mg＋ファモチジン20mg＋デキサート9.9mg＋グラニセトロン3mg＋アプレピタント125mg ／ 後日：アプレピタント80mg(2d)＋デカドロン4mg(3d)。"
+          },
+          {
+            no: "65070", cancer: "卵巣癌", name: "ドキシル単剤療法", cycle: "28日", emetic: "軽度 (LEC)", emCls: "", updated: "2026/12/25",
+            summary: "5%ブドウ糖 250mL（90mg以上500mL）＋ ドキシル 40mg/m²（90分・1mg/分以下厳守）。※インラインフィルター使用禁止・生食配合禁忌。",
+            support: "前投薬：5%ブドウ糖100mL＋デキサート6.6mg。注意点：手足症候群（冷却・保湿）・口内炎・総投与量500mg/m²心毒性。"
+          }
+        ]
+      }
+    ];
+
+    document.getElementById("agreeChk").addEventListener("change", (e) => {
+      document.getElementById("regArea").classList.toggle("hidden", !e.target.checked);
+    });
+
+    function render() {
+      const kw = document.getElementById("kw").value.trim().toLowerCase();
+      document.getElementById("accWrap").innerHTML = GROUPS.map((g, gi) => {
+        const rows = g.items.filter(it => !kw || `${it.no} ${it.cancer} ${it.name} ${it.summary} ${it.support}`.toLowerCase().includes(kw));
+        if (!rows.length) return "";
+        return `
+          <details class="dept-acc" ${gi === 0 || kw ? "open" : ""}>
+            <summary><span>${g.dept}</span><span>${rows.length} 件</span></summary>
+            <table class="list-table">
+              <thead>
+                <tr><th style="width:82px;">No.</th><th style="width:92px;">癌腫</th><th>レジメン名・概要</th><th style="width:74px;">周期</th><th style="width:105px;">催吐性</th><th style="width:88px;">更新日</th></tr>
+              </thead>
+              <tbody>
+                ${rows.map(it => `
+                  <tr>
+                    <td><strong>${it.no}</strong></td>
+                    <td>${it.cancer}</td>
+                    <td>
+                      <strong>${it.name}</strong>
+                      <button class="toggle-detail" style="margin-left:8px;" onclick="toggleInline('d-${it.no}')">詳細を表示/非表示</button>
+                      <div class="inline-detail" id="d-${it.no}">
+                        <div><strong>【投与内容】</strong>${it.summary}</div>
+                        <div style="margin-top:6px;"><strong>【支持療法・薬薬連携ポイント】</strong>${it.support}</div>
+                      </div>
+                    </td>
+                    <td>${it.cycle}</td>
+                    <td><span class="tag-em ${it.emCls}">${it.emetic}</span></td>
+                    <td>${it.updated}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </details>
+        `;
+      }).join("") || "<p>該当するレジメンがありません。</p>";
+    }
+
+    window.toggleInline = id => document.getElementById(id).classList.toggle("open");
+    document.getElementById("kw").addEventListener("input", render);
+    render();
+  </script>
+</body>
+</html>

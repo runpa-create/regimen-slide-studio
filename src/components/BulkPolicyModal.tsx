@@ -32,6 +32,7 @@ interface BulkPolicyModalProps {
   currentTheme: DesignTheme;
   isCloud: boolean;
   userRole: UserRole;
+  initialFamilyParent?: RegimenRecord | null;
   onClose: () => void;
   onCompleted: (message: string) => Promise<void>;
 }
@@ -41,16 +42,21 @@ export const BulkPolicyModal: React.FC<BulkPolicyModalProps> = ({
   currentTheme,
   isCloud,
   userRole,
+  initialFamilyParent = null,
   onClose,
   onCompleted,
 }) => {
   const [tab, setTab] = useState<'run' | 'history'>('run');
   const [ruleType, setRuleType] = useState<PolicyRuleType>('text_replace');
+  const [familyParent, setFamilyParent] = useState<RegimenRecord | null>(
+    initialFamilyParent
+  );
   const [scope, setScope] = useState<PolicyFilterScope>({
     category: 'all',
     status: 'all',
     slideKind: 'all',
     excludeKeyword: '',
+    familyParentId: initialFamilyParent?.id,
   });
   const [textRule, setTextRule] = useState<TextReplaceRule>({
     findText: '',
@@ -417,6 +423,24 @@ export const BulkPolicyModal: React.FC<BulkPolicyModalProps> = ({
                 <div className="field-label" style={{ marginBottom: 6 }}>
                   2. 適用対象フィルタ
                 </div>
+                {familyParent && (
+                  <div className="combo-family-scope-banner">
+                    <span>
+                      ファミリー限定：親 <strong>No.{familyParent.protocolNumber}</strong>（
+                      {familyParent.regimenName}）＋ 派生レジメン
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => {
+                        setFamilyParent(null);
+                        setScope((s) => ({ ...s, familyParentId: undefined }));
+                      }}
+                    >
+                      全件へ解除
+                    </button>
+                  </div>
+                )}
                 <div className="bulk-filter-grid">
                   <select
                     className="select-input"

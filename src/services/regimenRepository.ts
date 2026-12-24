@@ -1,6 +1,7 @@
 import type { RegimenDeck } from '../types/regimen';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { SAMPLE_DECK_LIBRARY } from '../data/hospitalStandards';
+import type { CombinationDrugModule } from '../utils/combinationEngine';
 
 export type UserRole = 'admin' | 'editor' | 'viewer';
 
@@ -56,6 +57,8 @@ export interface RegimenRecord {
   deck: RegimenDeck;
   sourceDocument: string;
   changeNote: string;
+  parentRegimenId?: string | null;
+  parentProtocolNumber?: string | null;
   updatedAt: string;
   createdAt: string;
   approvedAt?: string | null;
@@ -95,6 +98,7 @@ export interface PolicyBatchRecord {
 const LOCAL_LIBRARY_KEY = 'regimen-slide-studio-library-v1';
 const LOCAL_VERSIONS_KEY = 'regimen-slide-studio-versions-v1';
 const LOCAL_BATCHES_KEY = 'regimen-slide-studio-policy-batches-v1';
+const LOCAL_COMBO_MODULES_KEY = 'regimen-slide-studio-combo-modules-v1';
 
 function inferCategory(cancerType = '', protocolNumber = ''): RegimenCategory {
   if (protocolNumber.startsWith('34') || protocolNumber.startsWith('52')) return '消化器';
@@ -190,6 +194,8 @@ interface SupabaseRegimenRow {
   deck_json: RegimenDeck;
   source_document: string;
   change_note: string;
+  parent_regimen_id?: string | null;
+  parent_protocol_number?: string | null;
   created_at: string;
   updated_at: string;
   approved_at: string | null;
@@ -207,6 +213,8 @@ function mapSupabaseRow(row: SupabaseRegimenRow): RegimenRecord {
     deck: row.deck_json,
     sourceDocument: row.source_document ?? '',
     changeNote: row.change_note ?? '',
+    parentRegimenId: row.parent_regimen_id ?? null,
+    parentProtocolNumber: row.parent_protocol_number ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     approvedAt: row.approved_at,
@@ -250,6 +258,8 @@ export async function saveRegimen(input: {
   status: RegimenStatus;
   changeNote: string;
   currentVersion?: number;
+  parentRegimenId?: string | null;
+  parentProtocolNumber?: string | null;
 }): Promise<RegimenRecord> {
   const now = new Date().toISOString();
   const nextVersion = input.id ? (input.currentVersion ?? 1) + 1 : 1;
@@ -270,6 +280,14 @@ export async function saveRegimen(input: {
       deck: structuredClone(input.deck),
       sourceDocument: input.deck.metadata.sourceDocument ?? '',
       changeNote: input.changeNote,
+      parentRegimenId:
+        input.parentRegimenId !== undefined
+          ? input.parentRegimenId
+          : existing?.parentRegimenId ?? null,
+      parentProtocolNumber:
+        input.parentProtocolNumber !== undefined
+          ? input.parentProtocolNumber
+          : existing?.parentProtocolNumber ?? null,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
       approvedAt:
@@ -315,6 +333,12 @@ export async function saveRegimen(input: {
     deck_json: input.deck,
     source_document: input.deck.metadata.sourceDocument ?? '',
     change_note: input.changeNote,
+    ...(input.parentRegimenId !== undefined
+      ? { parent_regimen_id: input.parentRegimenId }
+      : {}),
+    ...(input.parentProtocolNumber !== undefined
+      ? { parent_protocol_number: input.parentProtocolNumber }
+      : {}),
     updated_by: user?.id ?? null,
     ...(input.status === 'approved'
       ? { approved_by: user?.id ?? null, approved_at: now }
@@ -535,4 +559,179 @@ export async function rollbackPolicyBatch(
     .eq('id', batch.id);
   if (error) throw new Error(error.message);
   return restoredCount;
+}
+
+/* ==================== Custom Combination Drug Modules (Phase 3) ==================== */
+function readLocalCustomModules(): CombinationDrugModule[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_COMBO_MODULES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // Ignore
+  }
+  return [];
+}
+
+function writeLocalCustomModules(mods: CombinationDrugModule[]) {
+  try {
+    localStorage.setItem(LOCAL_COMBO_MODULES_KEY, JSON.stringify(mods));
+  } catch {
+    // Ignore quota
+  }
+}
+
+interface SupabaseComboModuleRow {
+  id: string;
+  module_key: string;
+  name: string;
+  drug_name: string;
+  category: CombinationDrugModule['category'];
+  config_json: Partial<CombinationDrugModule>;
+  is_active: boolean;
+  updated_at: string;
+}
+
+function mapSupabaseComboModule(row: SupabaseComboModuleRow): CombinationDrugModule {
+  const cfg = row.config_json ?? {};
+  return {
+    id: row.id,
+    moduleKey: row.module_key,
+    isBuiltIn: false,
+    name: row.name,
+    drugName: row.drug_name,
+    shortName: cfg.shortName || row.drug_name,
+    category: row.category,
+    description: cfg.description ?? '',
+    dose: cfg.dose ?? '',
+    duration: cfg.duration ?? '60 分',
+    route: cfg.route ?? '点滴静注',
+    dayLabel: cfg.dayLabel ?? 'day 1',
+    diluent: cfg.diluent ?? '生理食塩液 100mL',
+    insertPosition: cfg.insertPosition ?? 'end',
+    namePosition: cfg.namePosition ?? 'suffix',
+    filterRule: cfg.filterRule ?? 'none',
+    needsFlush: cfg.needsFlush ?? true,
+    premedAddition: cfg.premedAddition,
+    sideNotes: Array.isArray(cfg.sideNotes) ? cfg.sideNotes : [],
+    oralBarLabel: cfg.oralBarLabel,
+    oralRestLabel: cfg.oralRestLabel,
+    oralInstruction: cfg.oralInstruction,
+    sideTable: cfg.sideTable,
+    extraSlideKeys: Array.isArray(cfg.extraSlideKeys) ? cfg.extraSlideKeys : [],
+    eligibilityHints: Array.isArray(cfg.eligibilityHints) ? cfg.eligibilityHints : [],
+    exclusionHints: Array.isArray(cfg.exclusionHints) ? cfg.exclusionHints : [],
+    isActive: row.is_active,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function listCustomCombinationModules(): Promise<CombinationDrugModule[]> {
+  if (!isSupabaseConfigured || !supabase) {
+    return readLocalCustomModules();
+  }
+  const { data, error } = await supabase
+    .from('combination_drug_modules')
+    .select('*')
+    .eq('is_active', true)
+    .order('updated_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data as SupabaseComboModuleRow[]).map(mapSupabaseComboModule);
+}
+
+export async function saveCustomCombinationModule(
+  mod: CombinationDrugModule
+): Promise<CombinationDrugModule> {
+  const now = new Date().toISOString();
+  const isUpdate = Boolean(mod.id && !mod.id.startsWith('new-') && !mod.isBuiltIn);
+  const cleanKey =
+    mod.moduleKey?.trim() ||
+    `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+  if (!isSupabaseConfigured || !supabase) {
+    const list = readLocalCustomModules();
+    const id = isUpdate ? mod.id : `local-mod-${Date.now()}`;
+    const saved: CombinationDrugModule = {
+      ...mod,
+      id,
+      moduleKey: cleanKey,
+      isBuiltIn: false,
+      isActive: true,
+      updatedAt: now,
+    };
+    const next = list.some((m) => m.id === id)
+      ? list.map((m) => (m.id === id ? saved : m))
+      : [saved, ...list];
+    writeLocalCustomModules(next);
+    return saved;
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const payload = {
+    module_key: cleanKey,
+    name: mod.name.trim() || mod.drugName.trim(),
+    drug_name: mod.drugName.trim(),
+    category: mod.category,
+    config_json: {
+      shortName: mod.shortName,
+      description: mod.description,
+      dose: mod.dose,
+      duration: mod.duration,
+      route: mod.route,
+      dayLabel: mod.dayLabel,
+      diluent: mod.diluent,
+      insertPosition: mod.insertPosition,
+      namePosition: mod.namePosition,
+      filterRule: mod.filterRule,
+      needsFlush: mod.needsFlush,
+      premedAddition: mod.premedAddition,
+      sideNotes: mod.sideNotes,
+      oralBarLabel: mod.oralBarLabel,
+      oralRestLabel: mod.oralRestLabel,
+      oralInstruction: mod.oralInstruction,
+      sideTable: mod.sideTable,
+      extraSlideKeys: mod.extraSlideKeys,
+      eligibilityHints: mod.eligibilityHints,
+      exclusionHints: mod.exclusionHints,
+    },
+    is_active: true,
+    updated_by: user?.id ?? null,
+    updated_at: now,
+  };
+
+  if (isUpdate) {
+    const { data, error } = await supabase
+      .from('combination_drug_modules')
+      .update(payload)
+      .eq('id', mod.id)
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    return mapSupabaseComboModule(data as SupabaseComboModuleRow);
+  }
+
+  const { data, error } = await supabase
+    .from('combination_drug_modules')
+    .insert({ ...payload, created_by: user?.id ?? null })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return mapSupabaseComboModule(data as SupabaseComboModuleRow);
+}
+
+export async function deleteCustomCombinationModule(id: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) {
+    writeLocalCustomModules(readLocalCustomModules().filter((m) => m.id !== id));
+    return;
+  }
+  const { error } = await supabase
+    .from('combination_drug_modules')
+    .delete()
+    .eq('id', id);
+  if (error) throw new Error(error.message);
 }

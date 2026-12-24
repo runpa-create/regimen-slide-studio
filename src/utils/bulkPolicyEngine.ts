@@ -8,6 +8,8 @@ export interface PolicyFilterScope {
   status: 'all' | RegimenStatus;
   slideKind: 'all' | SlideKind;
   excludeKeyword?: string;
+  /** Optional parent regimen ID to scope to a parent + all its derived combination regimens */
+  familyParentId?: string;
 }
 
 export interface TextReplaceRule {
@@ -196,6 +198,11 @@ const PROTECTED_KEYS = new Set([
 ]);
 
 function matchesScope(rec: RegimenRecord, scope: PolicyFilterScope): boolean {
+  if (scope.familyParentId) {
+    if (rec.id !== scope.familyParentId && rec.parentRegimenId !== scope.familyParentId) {
+      return false;
+    }
+  }
   if (scope.category !== 'all' && rec.category !== scope.category) return false;
   if (scope.status !== 'all' && rec.status !== scope.status) return false;
   const ex = scope.excludeKeyword?.trim();

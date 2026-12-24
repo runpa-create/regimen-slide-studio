@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
+  <title>薬薬連携レジメン検索ポータル【案B：薬局実務・2ペイン高速検索型】</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --teal: #0d9488;
+      --teal-dark: #0f766e;
+      --teal-soft: #f0fdfa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: "BIZ UDPGothic", "Meiryo", sans-serif;
+      background: var(--bg); color: var(--ink);
+    }
+    .mock-ribbon {
+      background: #1e293b; color: #e2e8f0; font-size: 12px;
+      padding: 6px 16px; display: flex; justify-content: space-between;
+    }
+    .mock-ribbon strong { color: #38bdf8; }
+
+    /* トップバー */
+    .topbar {
+      background: #fff; border-bottom: 1px solid var(--line);
+      padding: 12px 20px; display: flex; flex-wrap: wrap;
+      justify-content: space-between; align-items: center; gap: 12px;
+      position: sticky; top: 0; z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 9px; background: var(--teal);
+      color: #fff; font-weight: 900; display: grid; place-items: center; font-size: 15px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; }
+    .brand span { font-size: 11.5px; color: var(--muted); display: block; }
+    .quick-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill-btn {
+      padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+    }
+    .pill-btn.primary { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+    /* 2ペインレイアウト */
+    .layout {
+      display: grid; grid-template-columns: 340px 1fr;
+      min-height: calc(100vh - 96px);
+    }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+    .sidebar {
+      background: #fff; border-right: 1px solid var(--line);
+      display: flex; flex-direction: column; max-height: calc(100vh - 96px);
+    }
+    .filter-box { padding: 14px; border-bottom: 1px solid var(--line); }
+    .filter-box input {
+      width: 100%; padding: 9px 11px; border: 1px solid #cbd5e1;
+      border-radius: 8px; font-size: 13px; margin-bottom: 10px;
+    }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+    .chip {
+      font-size: 11.5px; padding: 4px 9px; border-radius: 999px;
+      border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-weight: 600;
+    }
+    .chip.on { background: var(--teal); color: #fff; border-color: var(--teal); }
+    .reg-list { overflow-y: auto; flex: 1; padding: 8px; }
+    .reg-item {
+      border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px;
+      margin-bottom: 8px; cursor: pointer; background: #fff; transition: 0.12s;
+    }
+    .reg-item:hover { border-color: var(--teal); }
+    .reg-item.active { border: 2px solid var(--teal); background: var(--teal-soft); }
+    .reg-item-top { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; margin-bottom: 3px; }
+    .reg-item-title { font-weight: 700; font-size: 13.5px; margin-bottom: 4px; }
+    .reg-item-sub { font-size: 11.5px; color: var(--muted); }
+
+    .emetic-dot { font-weight: 700; padding: 1px 7px; border-radius: 999px; font-size: 11px; }
+    .em-HEC { background: #fee2e2; color: #b91c1c; }
+    .em-MEC { background: #ffedd5; color: #c2410c; }
+    .em-LEC { background: #fef9c3; color: #a16207; }
+    .em-MIN { background: #e0f2fe; color: #0369a1; }
+
+    /* 右ペイン：保険薬局向けチェックシート */
+    .detail-pane { padding: 20px 26px; overflow-y: auto; }
+    .sheet {
+      background: #fff; border: 1px solid var(--line); border-radius: 12px;
+      padding: 22px 24px; max-width: 860px; margin: 0 auto 20px;
+      box-shadow: 0 2px 6px rgba(15,23,42,0.05);
+    }
+    .sheet-header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      gap: 12px; border-bottom: 2px solid var(--teal); padding-bottom: 12px; margin-bottom: 16px;
+    }
+    .sheet-header h2 { margin: 4px 0 0; font-size: 21px; }
+    .kpi-strip {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px; margin-bottom: 18px;
+    }
+    .kpi { background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+    .kpi small { display: block; color: var(--muted); font-size: 11px; font-weight: 700; }
+    .kpi strong { font-size: 14px; }
+
+    .two-col { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+    @media (max-width: 820px) { .two-col { grid-template-columns: 1fr; } }
+    .panel { border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+    .panel h3 { margin: 0 0 10px; font-size: 14px; color: var(--teal-dark); }
+    .step-card {
+      border-left: 4px solid var(--teal); background: #f8fafc;
+      padding: 8px 10px; border-radius: 0 6px 6px 0; margin-bottom: 8px; font-size: 12.8px;
+    }
+    .checklist { list-style: none; padding: 0; margin: 0; }
+    .checklist li {
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 7px 0; border-bottom: 1px dashed var(--line); font-size: 12.8px;
+    }
+    .checklist li:last-child { border-bottom: none; }
+    .support-banner {
+      background: #ecfeff; border: 1px solid #a5f3fc; border-radius: 8px;
+      padding: 10px 12px; font-size: 12.8px; color: #164e63; margin-top: 12px;
+    }
+    .warn-banner {
+      background: #fefce8; border: 1px solid #fde047; border-radius: 8px;
+      padding: 10px 12px; font-size: 12.8px; color: #713f12; margin-top: 10px;
+    }
+    .collab-footer-bar {
+      background: #0f172a; color: #f8fafc; border-radius: 10px;
+      padding: 14px 18px; max-width: 860px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      font-size: 12.5px;
+    }
+    /* 初回同意オーバーレイ */
+    .gate {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.72);
+      display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 99;
+    }
+    .gate-box {
+      background: #fff; max-width: 560px; width: 100%; border-radius: 14px; padding: 24px;
+    }
+    .gate-box h2 { margin: 0 0 10px; font-size: 18px; color: var(--teal-dark); }
+    .gate-box p { font-size: 13px; color: #334155; }
+  </style>
+</head>
+<body>
+  <div class="gate" id="gate">
+    <div class="gate-box">
+      <h2>医療従事者・保険薬局向け レジメン検索ポータル</h2>
+      <p>本サイトは〇〇病院で実施しているがん化学療法レジメンを、地域の保険薬局薬剤師等の服薬指導・副作用モニタリング・特定薬剤管理指導加算2の運用支援を目的として公開しています。</p>
+      <p style="font-size:12px;color:#64748b;">※患者さんの状態により実際の投与量・日程・支持療法は変更される場合があります。一般の方への情報提供目的ではありません。</p>
+      <button class="pill-btn primary" style="width:100%;padding:11px;font-size:14px;margin-top:8px;" onclick="document.getElementById('gate').style.display='none'">医療従事者として同意し、検索画面を開く</button>
+    </div>
+  </div>
+
+  <div class="mock-ribbon">
+    <span>モックアップ <strong>案B：薬局実務・2ペイン高速検索型</strong>（処方監査・電話フォロー特化UI）</span>
+    <span>タブレット・PCの2ペインでレジメン切替→副作用チェックまで即座に完結</span>
+  </div>
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon">Rx</div>
+      <div>
+        <h1>〇〇病院 外来がん化学療法 薬薬連携レジメン検索</h1>
+        <span>連携充実加算対応｜最終更新：2026/12/25（承認済 103 件）</span>
+      </div>
+    </div>
+    <div class="quick-actions">
+      <button class="pill-btn" onclick="alert('平日8:30〜17:00 薬剤部 0XX-XXX-XXXX ／ 夜間休日 救急外来 0XX-XXX-XXXX')">照会・緊急連絡先</button>
+      <button class="pill-btn" onclick="alert('次回研修会：2027年2月18日（木）18:30〜 オンライン開催')">研修会案内</button>
+      <button class="pill-btn primary" onclick="alert('トレーシングレポート様式(PDF/Word)をダウンロード／FAX: 0XX-XXX-YYYY')">トレーシングレポートDL</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="filter-box">
+        <input type="search" id="q" placeholder="薬剤名・番号・癌腫で即検索..." />
+        <div class="chip-row" id="deptChips"></div>
+        <div class="chip-row" id="tagChips"></div>
+      </div>
+      <div class="reg-list" id="regList"></div>
+    </aside>
+
+    <section class="detail-pane" id="detailPane"></section>
+  </div>
+
+  <script>
+    const DATA = [
+      {
+        no: "34094", dept: "消化器", cancer: "大腸癌", name: "FOLFIRI + サイラムザ療法",
+        cycle: "14日周期", emetic: "MEC", emeticText: "中等度 (MEC)",
+        tags: ["抗VEGF", "経口支持療法"],
+        steps: [
+          "アロキシ 0.75mg + ポララミン 5mg + デキサート 9.9mg（5分）",
+          "サイラムザ 8mg/kg（30〜60分・フィルター必須）",
+          "イリノテカン 150mg/m²（90分）∥ レボホリナート 200mg/m²（120分）",
+          "5-FU 400mg/m² 急速静注 → 2,400mg/m² 46時間持続静注"
+        ],
+        homeMed: "Day 2〜4：デカドロン錠 8mg/日 内服。下痢時ロペラミド頓用。",
+        warn: "サイラムザは初回認容性良好なら2回目以降30分短縮可。インフューザポンプの46時間後抜針を必ず確認。",
+        checks: [
+          "インフューザポンプの予定終了時刻・残液なし確認",
+          "遅発性下痢の回数（CTCAE Grade評価・脱水徴候）",
+          "家庭血圧の上昇・蛋白尿・鼻出血などの出血傾向",
+          "発熱（37.5〜38℃以上）や口内炎・食欲低下の有無"
+        ]
+      },
+      {
+        no: "34150", dept: "消化器", cancer: "大腸癌", name: "S-1 + エルプラット（SOX）療法",
+        cycle: "21日周期", emetic: "MEC", emeticText: "中等度 (MEC)",
+        tags: ["経口抗がん剤"],
+        steps: [
+          "経口：アプレピタント 125mg（1〜1.5時間前）",
+          "グラニセトロン 3mg + デキサート 3.3mg（5分）",
+          "5%ブドウ糖 500mL + エルプラット 130mg/m² + デキサート 3.3mg（120分）",
+          "内服：投与日夕食後〜 S-1 14日間連日内服 → 7日間休薬"
+        ],
+        homeMed: "Day 2〜3 アプレピタント 80mg、Day 2〜4 デカドロン錠 4mg。S-1の服薬・休薬カレンダー確認。",
+        warn: "エルプラットアレルギー既往時は別プロトコール（レスタミン50mg＋ファモチジン1A＋240〜360分延長）へ変更あり。",
+        checks: [
+          "S-1の残薬数・休薬期間（7日間）の誤服用がないか",
+          "冷たい飲食物・寒冷刺激による手足のしびれ・咽頭絞扼感",
+          "下痢・口内炎・流涙（涙道閉塞症状）の有無",
+          "悪心・食欲不振（特にDay 2〜5）"
+        ]
+      },
+      {
+        no: "61041", dept: "婦人科", cancer: "子宮体癌", name: "キイトルーダ（3週毎）＋レンビマ療法",
+        cycle: "21日周期", emetic: "MIN", emeticText: "最小度 (MIN)",
+        tags: ["ICI", "経口抗がん剤"],
+        steps: [
+          "生食 100mL ルートキープ",
+          "生食 100mL + ペムブロリズマブ 200mg/body（30分・フィルター必須）",
+          "内服：レンビマ 20mg 1日1回 連日内服（休薬なし）"
+        ],
+        homeMed: "降圧薬（アムロジピン等）・保湿剤・整腸剤・下痢止め等の支持療法薬のアドヒアランス確認。",
+        warn: "レンビマによる急激な血圧上昇と、キイトルーダによる免疫関連有害事象（irAE）の両方を継続監視する必要あり。",
+        checks: [
+          "毎日の家庭血圧（140/90以上または160/100以上で早急に連絡）",
+          "手足症候群（発赤・ひび割れ・痛み）と保湿実践",
+          "irAE初期症状：空咳・息切れ・持続下痢・極度の倦怠感・口渇多飲",
+          "蛋白尿・嗄声・口内炎による食事量低下"
+        ]
+      },
+      {
+        no: "65030", dept: "婦人科", cancer: "卵巣癌", name: "パクリタキセル + カルボプラチン（TC）療法",
+        cycle: "21日周期", emetic: "MEC", emeticText: "中等度 (MEC)",
+        tags: ["経口支持療法"],
+        steps: [
+          "経口：アプレピタント 125mg + レスタミンコーワ 50mg（PTX 30分前迄）",
+          "生食 50mL + ファモチジン 20mg + デキサート 9.9mg（30分）→ グラニセトロン 3mg（30分）",
+          "5%ブドウ糖 500mL + パクリタキセル 175mg/m²（180分・0.22μmフィルター必須）",
+          "5%ブドウ糖 250mL + カルボプラチン AUC 5（60分）"
+        ],
+        homeMed: "Day 2〜3 アプレピタント 80mg、Day 2〜4 デカドロン錠 4mg。筋肉痛・関節痛時はNSAIDsや芍薬甘草湯。",
+        warn: "アルコール含有製剤のため投与当日は自動車運転禁止。過敏症・カルボプラチン過敏反応（複数コース後）に注意。",
+        checks: [
+          "Day 2〜5の筋肉痛・関節痛の程度と鎮痛薬の効果",
+          "末梢神経障害（手足のしびれ・日常生活動作への影響）",
+          "遅延性悪心・便秘（5-HT3受容体拮抗薬による便秘）",
+          "発熱・感染兆候（好中球最低値 Day 10〜14頃）"
+        ]
+      },
+      {
+        no: "65070", dept: "婦人科", cancer: "卵巣癌", name: "ドキシル単剤療法",
+        cycle: "28日周期", emetic: "LEC", emeticText: "軽度 (LEC)",
+        tags: ["フィルター不可"],
+        steps: [
+          "5%ブドウ糖 250mL ルートキープ（※生食配合禁忌）",
+          "5%ブドウ糖 100mL + デキサート 6.6mg（15分）",
+          "5%ブドウ糖 250mL + ドキシル 40mg/m²（90分／1mg/分以下・フィルター禁止）"
+        ],
+        homeMed: "手足症候群予防の保湿外用剤・ビタミンB6等の確認。刺激・圧迫を避ける生活指導。",
+        warn: "【医療安全】インラインフィルター使用禁止・急速フラッシュ禁止・累積投与量500mg/m²超で心不全リスク。",
+        checks: [
+          "手足症候群の進行度（発赤・ひび割れ・水疱・歩行障害）",
+          "口内炎の程度と食事・水分摂取状況",
+          "息切れ・下腿浮腫・急な体重増加（心毒性サイン）"
+        ]
+      }
+    ];
+
+    let fDept = "すべて";
+    let fTag = "すべて";
+    let selectedNo = DATA[0].no;
+
+    function renderFilters() {
+      const ds = ["すべて", "消化器", "泌尿器", "婦人科"];
+      const ts = ["すべて", "経口抗がん剤", "ICI", "抗VEGF", "フィルター不可"];
+      document.getElementById("deptChips").innerHTML = ds.map(d =>
+        `<button class="chip ${fDept===d?'on':''}" onclick="setDept('${d}')">${d}</button>`
+      ).join("");
+      document.getElementById("tagChips").innerHTML = ts.map(t =>
+        `<button class="chip ${fTag===t?'on':''}" onclick="setTag('${t}')">${t==='すべて'?'全タグ':t}</button>`
+      ).join("");
+    }
+    window.setDept = d => { fDept = d; renderFilters(); renderList(); };
+    window.setTag = t => { fTag = t; renderFilters(); renderList(); };
+
+    function renderList() {
+      const kw = document.getElementById("q").value.trim().toLowerCase();
+      const rows = DATA.filter(r => {
+        if (fDept !== "すべて" && r.dept !== fDept) return false;
+        if (fTag !== "すべて" && !r.tags.includes(fTag)) return false;
+        if (kw && !`${r.no} ${r.name} ${r.cancer} ${r.steps.join(" ")}`.toLowerCase().includes(kw)) return false;
+        return true;
+      });
+      document.getElementById("regList").innerHTML = rows.map(r => `
+        <div class="reg-item ${r.no===selectedNo?'active':''}" onclick="selectReg('${r.no}')">
+          <div class="reg-item-top">
+            <strong style="color:var(--teal-dark)">No.${r.no}｜${r.dept}・${r.cancer}</strong>
+            <span class="emetic-dot em-${r.emetic}">${r.emetic}</span>
+          </div>
+          <div class="reg-item-title">${r.name}</div>
+          <div class="reg-item-sub">${r.cycle} ｜ ${r.tags.join(" / ")}</div>
+        </div>
+      `).join("") || `<p style="padding:14px;font-size:13px;color:var(--muted)">該当するレジメンがありません</p>`;
+    }
+
+    window.selectReg = no => { selectedNo = no; renderList(); renderDetail(); };
+
+    function renderDetail() {
+      const r = DATA.find(x => x.no === selectedNo) || DATA[0];
+      document.getElementById("detailPane").innerHTML = `
+        <div class="sheet">
+          <div class="sheet-header">
+            <div>
+              <span style="font-size:12.5px;font-weight:700;color:var(--teal-dark);">プロトコール No.${r.no} ／ ${r.dept}（${r.cancer}）</span>
+              <h2>${r.name}</h2>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span class="emetic-dot em-${r.emetic}" style="font-size:12.5px;padding:4px 10px;">催吐性：${r.emeticText}</span>
+              <button class="pill-btn" onclick="window.print()">シート印刷</button>
+            </div>
+          </div>
+
+          <div class="kpi-strip">
+            <div class="kpi"><small>1コース周期</small><strong>${r.cycle}</strong></div>
+            <div class="kpi"><small>管理タグ</small><strong>${r.tags.join("・")}</strong></div>
+            <div class="kpi"><small>公開ステータス</small><strong style="color:#047857;">承認済（現行版）</strong></div>
+          </div>
+
+          <div class="two-col">
+            <div class="panel">
+              <h3>投与スケジュール概要（院内実施内容）</h3>
+              ${r.steps.map((s,i) => `<div class="step-card"><strong>Rp.${i+1}</strong> ${s}</div>`).join("")}
+              <div class="support-banner"><strong>【自宅での支持療法・内服】</strong><br>${r.homeMed}</div>
+              <div class="warn-banner"><strong>【薬薬連携・安全管理メモ】</strong><br>${r.warn}</div>
+            </div>
+
+            <div class="panel">
+              <h3>電話フォロー・服薬指導チェックリスト</h3>
+              <p style="font-size:12px;color:var(--muted);margin:0 0 8px;">特定薬剤管理指導加算2・トレーシングレポート報告時の確認項目</p>
+              <ul class="checklist">
+                ${r.checks.map(c => `<li><input type="checkbox" style="margin-top:3px;"><span>${c}</span></li>`).join("")}
+              </ul>
+              <button class="pill-btn primary" style="width:100%;margin-top:14px;" onclick="alert('このレジメン番号(No.${r.no})が自動入力されたトレーシングレポートを作成/出力する拡張も可能です！')">このレジメンでトレーシングレポート作成</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="collab-footer-bar">
+          <div><strong>疑義照会・緊急相談窓口：</strong>平日 8:30〜17:00 薬剤部 TEL 0XX-XXX-XXXX ／ 夜間休日 救急外来 TEL 0XX-XXX-XXXX</div>
+          <div><strong>トレーシングレポートFAX：</strong>0XX-XXX-YYYY</div>
+        </div>
+      `;
+    }
+
+    document.getElementById("q").addEventListener("input", renderList);
+    renderFilters();
+    renderList();
+    renderDetail();
+  </script>
+</body>
+</html>

@@ -21,7 +21,8 @@ interface RegimenLibraryViewProps {
   onDuplicateRecord: (rec: RegimenRecord) => void;
   onDeleteRecord: (rec: RegimenRecord) => void;
   onOpenHistory: (rec: RegimenRecord) => void;
-  onOpenBulkPolicy: () => void;
+  onOpenBulkPolicy: (familyParent?: RegimenRecord | null) => void;
+  onOpenCombinationWizard: (baseRec: RegimenRecord | null, tab?: 'wizard' | 'ai_diff' | 'modules') => void;
   onRefresh: () => void;
 }
 
@@ -37,6 +38,7 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
   onDeleteRecord,
   onOpenHistory,
   onOpenBulkPolicy,
+  onOpenCombinationWizard,
   onRefresh,
 }) => {
   const [search, setSearch] = useState('');
@@ -71,6 +73,16 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
     };
   }, [records]);
 
+  const childCountByParentId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of records) {
+      if (r.parentRegimenId) {
+        map.set(r.parentRegimenId, (map.get(r.parentRegimenId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [records]);
+
   const formatDate = (iso: string) => {
     try {
       const d = new Date(iso);
@@ -99,10 +111,20 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
           </div>
 
           <div className="library-head-actions">
+            {canEdit && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => onOpenCombinationWizard(null, 'modules')}
+                title="併用療法ビルダーで使う院内カスタム薬剤モジュールを管理"
+              >
+                <span>併用モジュール管理</span>
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={onOpenBulkPolicy}
+              onClick={() => onOpenBulkPolicy(null)}
               title="院内規定変更に伴う全レジメン一括置換・デザイン統一・ロールバック"
             >
               <span>全レジメン一括改訂</span>
@@ -227,13 +249,14 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
                   <th style={{ width: 96 }}>状態</th>
                   <th style={{ width: 76 }}>版 / 枚</th>
                   <th style={{ width: 145 }}>最終更新</th>
-                  <th style={{ width: 220 }}>操作</th>
+                  <th style={{ width: 290 }}>操作</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((rec) => {
                   const st = STATUS_META[rec.status];
                   const isActive = rec.id === activeRecordId;
+                  const childCount = childCountByParentId.get(rec.id) ?? 0;
                   return (
                     <tr
                       key={rec.id}
@@ -244,7 +267,22 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
                       </td>
                       <td>
                         <div className="library-regimen-name">
-                          {rec.regimenName}
+                          <span>{rec.regimenName}</span>
+                          {rec.parentProtocolNumber && (
+                            <span className="family-badge parent-ref">
+                              派生元: No.{rec.parentProtocolNumber}
+                            </span>
+                          )}
+                          {childCount > 0 && (
+                            <button
+                              type="button"
+                              className="family-badge child-ref"
+                              title="この親レジメンと派生併用レジメンだけをまとめて一括改訂"
+                              onClick={() => onOpenBulkPolicy(rec)}
+                            >
+                              派生 {childCount}件（連動改訂）
+                            </button>
+                          )}
                         </div>
                         <div className="library-regimen-sub">
                           {rec.cancerType || '対象がん種未設定'}
@@ -278,6 +316,16 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
                             <IconEdit size={12} />
                             <span>開く</span>
                           </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              title="このレジメンをベースに薬剤を追加して新規併用レジメンを作成"
+                              onClick={() => onOpenCombinationWizard(rec, 'wizard')}
+                            >
+                              ＋併用作成
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"

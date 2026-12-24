@@ -43,6 +43,10 @@ import {
 } from './components/SaveAndHistoryModals';
 import { BulkPolicyModal } from './components/BulkPolicyModal';
 import {
+  CombinationWizardModal,
+  type CombinationModalInitialTab,
+} from './components/CombinationWizardModal';
+import {
   exportDeckToPptx,
   getSlidePreviewLabel,
   validateDeckJson,
@@ -112,6 +116,12 @@ export default function App() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkFamilyParent, setBulkFamilyParent] = useState<RegimenRecord | null>(null);
+  const [comboModal, setComboModal] = useState<{
+    open: boolean;
+    baseRecord: RegimenRecord | null;
+    initialTab: CombinationModalInitialTab;
+  }>({ open: false, baseRecord: null, initialTab: 'wizard' });
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -728,7 +738,13 @@ export default function App() {
           onDuplicateRecord={handleDuplicateRecord}
           onDeleteRecord={handleDeleteRecord}
           onOpenHistory={handleOpenHistory}
-          onOpenBulkPolicy={() => setShowBulkModal(true)}
+          onOpenBulkPolicy={(familyParent = null) => {
+            setBulkFamilyParent(familyParent ?? null);
+            setShowBulkModal(true);
+          }}
+          onOpenCombinationWizard={(baseRec, initialTab = 'wizard') => {
+            setComboModal({ open: true, baseRecord: baseRec, initialTab });
+          }}
           onRefresh={refreshLibrary}
         />
       ) : (
@@ -1105,7 +1121,11 @@ export default function App() {
           currentTheme={deck.theme}
           isCloud={isSupabaseConfigured}
           userRole={profile?.role ?? 'admin'}
-          onClose={() => setShowBulkModal(false)}
+          initialFamilyParent={bulkFamilyParent}
+          onClose={() => {
+            setShowBulkModal(false);
+            setBulkFamilyParent(null);
+          }}
           onCompleted={async (msg) => {
             const list = await listRegimens();
             setRecords(list);
@@ -1117,6 +1137,31 @@ export default function App() {
                 setHasUnsavedChanges(false);
               }
             }
+            showToast(msg);
+          }}
+        />
+      )}
+
+      {/* Combination Therapy Builder Modal (Phase 1-3) */}
+      {comboModal.open && (
+        <CombinationWizardModal
+          records={records}
+          initialBaseRecord={comboModal.baseRecord}
+          initialTab={comboModal.initialTab}
+          isCloud={isSupabaseConfigured}
+          userRole={profile?.role ?? 'admin'}
+          onClose={() => setComboModal((s) => ({ ...s, open: false }))}
+          onCreated={async (created, msg) => {
+            const list = await listRegimens();
+            setRecords(list);
+            setActiveRecordId(created.id);
+            setActiveCategory(created.category);
+            setActiveStatus(created.status);
+            setActiveVersion(created.version);
+            setDeck(structuredClone(created.deck));
+            setActiveIndex(0);
+            setHasUnsavedChanges(false);
+            setView('studio');
             showToast(msg);
           }}
         />
