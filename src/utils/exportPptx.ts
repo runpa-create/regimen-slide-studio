@@ -235,14 +235,28 @@ function renderRegimenOverview(
   const hasManySchedRows = data.scheduleRows.length >= 3;
   const isUltra = totalDrugs >= 5 && (Boolean(data.subNote) || hasManySchedRows);
   const isDense = isUltra || totalDrugs >= 4 || data.groups.length >= 3 || hasManySchedRows;
-  const footerReserve = data.footerNote ? 0.48 : 0.08;
-  const subNoteReserve = data.subNote ? 0.36 : 0.14;
+  const footerReserve = data.footerNote ? 0.5 : 0.08;
+  const subNoteLines = data.subNote
+    ? data.subNote
+        .split('\n')
+        .reduce((s, ln) => s + Math.max(1, Math.ceil(ln.length / 46)), 0)
+    : 0;
+  const subNoteH = data.subNote ? Math.max(0.28, subNoteLines * 0.24 + 0.08) : 0;
+  const subNoteReserve = data.subNote ? subNoteH + 0.22 : 0.18;
   const schedRowH = isUltra ? 0.42 : isDense ? 0.48 : 0.54;
   const schedEstH = 0.44 + data.scheduleRows.length * schedRowH;
-  const frameH = Math.min(
-    3.35,
-    Math.max(1.85, h - footerReserve - subNoteReserve - schedEstH - 0.14)
+  const maxAvailFrameH = Math.max(
+    1.55,
+    h - footerReserve - subNoteReserve - schedEstH - 0.18
   );
+  // Keep 1-2 drug frames balanced instead of stretching to 3.35in of empty whitespace
+  const naturalFrameH = Math.max(
+    1.55,
+    totalDrugs * (isUltra ? 0.48 : isDense ? 0.56 : 0.72) +
+      Math.max(0, data.groups.length - 1) * 0.2 +
+      0.75
+  );
+  const frameH = Math.min(3.3, maxAvailFrameH, naturalFrameH);
 
   // Outer frame
   slide.addShape('rect', {
@@ -398,14 +412,21 @@ function renderRegimenOverview(
   if (data.subNote) {
     slide.addText(
       toRichTextProps(data.subNote, theme, {
-        fontSize: 13.5,
+        fontSize: subNoteLines >= 2 ? 12.5 : 13.5,
         fontFace,
         bold: true,
         defaultColor: theme.accentBlue,
       }),
-      { x: x + 0.08, y: y + frameH + 0.06, w: w - 0.16, h: 0.3, margin: 0 }
+      {
+        x: x + 0.08,
+        y: y + frameH + 0.08,
+        w: w - 0.16,
+        h: subNoteH,
+        margin: 0,
+        valign: 'top',
+      }
     );
-    schedY = y + frameH + 0.4;
+    schedY = y + frameH + 0.08 + subNoteH + 0.16;
   }
 
   // Lower course schedule table (supports single-day, multi-day step-up, and oral continuous bars)
@@ -839,82 +860,132 @@ function renderInfusionSchedule(
   }
 
   /* ---------- Standard Outpatient / Parallel Mode ---------- */
-  const topCalloutH = data.topCallout ? 0.42 : 0;
-  const topGap = data.topCallout ? 0.08 : 0;
-  const oralInstH = data.oralInstruction ? 0.44 : 0;
+  const stripInlineTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
+
+  const countWrappedLines = (text: string, charsPerLine: number) =>
+    stripInlineTags(text)
+      .split('\n')
+      .reduce((sum, ln) => sum + Math.max(1, Math.ceil(ln.length / charsPerLine)), 0);
+
+  const hasParallelStep = data.steps.some((s) => s.type === 'parallel');
+  const leftW = w * 0.47;
+  const pLeftW = w * 0.43;
+  const pRightX = x + w * 0.55;
+  const pRightW = w * 0.45;
+  const rightNotesX = x + w * 0.51;
+  const rightNotesW = w * 0.49;
+
   const baseLineH = 0.24;
-  const baseBoxPad = 0.14;
+  const baseBoxPad = 0.16;
   const baseArrowH = 0.22;
 
-  const estimateBoxH = (lines: string[], isFinal: boolean) => {
+  const topCalloutW = w * 0.49;
+  const topCalloutLines = data.topCallout
+    ? countWrappedLines(data.topCallout, 23)
+    : 0;
+  const topCalloutH = data.topCallout
+    ? Math.max(0.4, topCalloutLines * 0.23 + 0.12)
+    : 0;
+  const topGap = data.topCallout ? 0.1 : 0;
+  const oralInstH = data.oralInstruction ? 0.46 : 0;
+
+  const estimateBoxH = (lines: string[], charsPerLine: number) => {
     const wrapped = lines.reduce(
-      (sum, ln) => sum + Math.max(1, Math.ceil(ln.length / (isFinal ? 28 : 26))),
+      (sum, ln) => sum + countWrappedLines(ln, charsPerLine),
       0
     );
-    return Math.max(0.42, wrapped * baseLineH + baseBoxPad);
+    return Math.max(0.44, wrapped * baseLineH + baseBoxPad);
   };
 
   const stepNaturalHeights = data.steps.map((step, idx) => {
     const isLast = idx === data.steps.length - 1;
     if (step.type === 'single') {
-      return estimateBoxH(step.box.lines, isLast);
+      const chars = isLast && hasParallelStep ? 27 : 22;
+      return estimateBoxH(step.box.lines, chars);
     }
     const leftH =
-      step.leftBoxes.reduce((s, b) => s + estimateBoxH(b.lines, false), 0) +
+      step.leftBoxes.reduce((s, b) => s + estimateBoxH(b.lines, 20), 0) +
       Math.max(0, step.leftBoxes.length - 1) * (baseArrowH * 0.8);
     const rightH =
-      step.rightBoxes.reduce((s, b) => s + estimateBoxH(b.lines, false), 0) +
+      step.rightBoxes.reduce((s, b) => s + estimateBoxH(b.lines, 21), 0) +
       Math.max(0, step.rightBoxes.length - 1) * (baseArrowH * 0.8);
     return Math.max(leftH, rightH);
   });
 
+  // Estimate right-column natural height (oralPremed + sideNotes + sideTable + bottomRightCallout)
+  const oralPremedH = data.oralPremed
+    ? Math.max(0.48, countWrappedLines(data.oralPremed, 23) * 0.22 + 0.14)
+    : 0;
+  const sideNoteHeights = data.sideNotes.map((n) =>
+    Math.max(0.42, countWrappedLines(n.text, 23) * 0.22 + 0.16)
+  );
+  const sideTableH = data.sideTable
+    ? (data.sideTable.title ? 0.28 : 0) +
+      (data.sideTable.rows.length + 1) * 0.34 +
+      0.16
+    : 0;
+  const bottomCalloutLines = data.bottomRightCallout
+    ? countWrappedLines(data.bottomRightCallout, 22)
+    : 0;
+  const bottomCalloutNatH = data.bottomRightCallout
+    ? Math.max(0.46, bottomCalloutLines * 0.24 + 0.16)
+    : 0;
+
   const totalArrows = Math.max(0, data.steps.length - 1);
-  const naturalTotal =
+  const leftNaturalTotal =
     topCalloutH +
     topGap +
     oralInstH +
     stepNaturalHeights.reduce((a, b) => a + b, 0) +
     totalArrows * baseArrowH;
 
-  const scale = naturalTotal > h ? Math.max(0.58, (h - 0.04) / naturalTotal) : 1;
-  const fs = Math.max(9.5, Number((12 * scale).toFixed(1)));
-  const arrowH = Math.max(0.14, baseArrowH * scale);
+  const rightNaturalTotal =
+    (data.oralPremed ? oralPremedH + 0.14 : 0.2) +
+    sideNoteHeights.reduce((a, b) => a + b + 0.14, 0) +
+    sideTableH +
+    (data.bottomRightCallout ? bottomCalloutNatH + 0.16 : 0);
 
-  const leftW = w * 0.46;
-  const pLeftW = w * 0.43;
-  const pRightX = x + w * 0.55;
-  const pRightW = w * 0.45;
-  const rightNotesX = x + w * 0.54;
-  const rightNotesW = w * 0.46;
+  const naturalTotal = Math.max(leftNaturalTotal, rightNaturalTotal);
+  const scale = naturalTotal > h ? Math.max(0.58, (h - 0.06) / naturalTotal) : 1;
+  const fs = Math.max(9.5, Number((11.5 * scale).toFixed(1)));
+  const arrowH = Math.max(0.14, baseArrowH * scale);
 
   let curY = y;
 
-  // Top callout
+  // Top callout (stays cleanly within left column width so it never touches right column)
   if (data.topCallout) {
-    const cH = Math.max(0.32, topCalloutH * scale);
+    const cH = Math.max(0.36, topCalloutH * scale);
     slide.addShape('rect', {
       x,
       y: curY,
-      w: w * 0.52,
+      w: topCalloutW,
       h: cH,
       fill: { color: calloutHex },
       line: { type: 'none' },
     });
     slide.addText(
       toRichTextProps(data.topCallout, theme, {
-        fontSize: Math.max(10.5, fs + 0.5),
+        fontSize: Math.max(10, fs + 0.3),
         fontFace,
         bold: true,
       }),
-      { x: x + 0.08, y: curY + 0.02, w: w * 0.52 - 0.16, h: cH - 0.04, margin: 0, valign: 'middle' }
+      {
+        x: x + 0.08,
+        y: curY + 0.02,
+        w: topCalloutW - 0.16,
+        h: cH - 0.04,
+        margin: 0,
+        valign: 'middle',
+      }
     );
     curY += cH + topGap * scale;
   }
 
   // Right-side column: oralPremed + sideNotes + optional BSA sideTable
-  let noteY = y + 0.06;
+  let noteY = y;
   if (data.oralPremed) {
-    const opH = 0.52 * scale;
+    const opH = oralPremedH * scale;
     slide.addShape('rect', {
       x: rightNotesX,
       y: noteY,
@@ -929,14 +1000,21 @@ function renderInfusionSchedule(
         fontFace,
         bold: true,
       }),
-      { x: rightNotesX + 0.08, y: noteY + 0.03, w: rightNotesW - 0.16, h: opH - 0.06, margin: 0, valign: 'middle' }
+      {
+        x: rightNotesX + 0.08,
+        y: noteY + 0.03,
+        w: rightNotesW - 0.16,
+        h: opH - 0.06,
+        margin: 0,
+        valign: 'middle',
+      }
     );
     noteY += opH + 0.14 * scale;
   } else {
-    noteY = y + 0.48 * scale;
+    noteY = y + 0.2 * scale;
   }
 
-  data.sideNotes.forEach((note) => {
+  data.sideNotes.forEach((note, ni) => {
     const isCyan = note.tone === 'cyan';
     const isAlert = note.tone === 'alert';
     const toneColor =
@@ -945,7 +1023,7 @@ function renderInfusionSchedule(
         : note.tone === 'red' || isAlert
         ? theme.accentRed
         : theme.textColor;
-    const nh = (note.text.includes('\n') ? 0.64 : 0.54) * scale;
+    const nh = sideNoteHeights[ni] * scale;
     if (isCyan || isAlert) {
       slide.addShape('rect', {
         x: rightNotesX,
@@ -972,7 +1050,7 @@ function renderInfusionSchedule(
         valign: isCyan || isAlert ? 'middle' : 'top',
       }
     );
-    noteY += nh + 0.16 * scale;
+    noteY += nh + 0.14 * scale;
   });
 
   if (data.sideTable) {
@@ -1025,46 +1103,27 @@ function renderInfusionSchedule(
       border: { pt: 0.9, color: borderHex },
       margin: [3, 4, 3, 4],
     });
+    noteY += (data.sideTable.rows.length + 1) * 0.34 + 0.14;
   }
 
   // Render every Rp step in exact order with arrows between EVERY Rp
+  let finalStepY = curY;
+  let finalStepH = 0;
+
   data.steps.forEach((step, idx) => {
     const isLast = idx === data.steps.length - 1;
     const stepH = stepNaturalHeights[idx] * scale;
 
     if (step.type === 'single') {
-      const attachBottom = isLast && Boolean(data.bottomRightCallout);
-      const boxW = attachBottom ? w * 0.55 : leftW;
+      // Only widen the final box (e.g. 46h pump) when there is a parallel step AND it sits clearly below right-side notes
+      const canWidenFinal =
+        isLast && hasParallelStep && curY >= noteY - 0.04;
+      const boxW = canWidenFinal ? w * 0.54 : leftW;
 
       drawRpBox(x, curY, boxW, stepH, step.box, fs);
-
-      if (attachBottom && data.bottomRightCallout) {
-        const cX = x + boxW + 0.18;
-        const cW = w - boxW - 0.18;
-        const cH = Math.min(stepH, 0.72 * scale);
-        slide.addShape('rect', {
-          x: cX,
-          y: curY + (stepH - cH) / 2,
-          w: cW,
-          h: cH,
-          fill: { color: calloutHex },
-          line: { type: 'none' },
-        });
-        slide.addText(
-          toRichTextProps(data.bottomRightCallout, theme, {
-            fontSize: Math.max(10.5, fs + 0.5),
-            fontFace,
-            bold: true,
-          }),
-          {
-            x: cX + 0.1,
-            y: curY + (stepH - cH) / 2 + 0.03,
-            w: cW - 0.2,
-            h: cH - 0.06,
-            margin: 0,
-            valign: 'middle',
-          }
-        );
+      if (isLast) {
+        finalStepY = curY;
+        finalStepH = stepH;
       }
 
       curY += stepH;
@@ -1111,12 +1170,12 @@ function renderInfusionSchedule(
         });
         lY += subArrowH;
       }
-      const bH = estimateBoxH(box.lines, false) * scale;
+      const bH = estimateBoxH(box.lines, 20) * scale;
       drawRpBox(x, lY, pLeftW, bH, box, fs);
       lY += bH;
     });
 
-    const firstLeftH = estimateBoxH(step.leftBoxes[0]?.lines ?? [''], false) * scale;
+    const firstLeftH = estimateBoxH(step.leftBoxes[0]?.lines ?? [''], 20) * scale;
     slide.addText(step.connectorLabel ?? '並列', {
       x: x + pLeftW + 0.04,
       y: curY + firstLeftH * 0.1,
@@ -1149,7 +1208,7 @@ function renderInfusionSchedule(
         });
         rY += subArrowH;
       }
-      const bH = estimateBoxH(box.lines, false) * scale;
+      const bH = estimateBoxH(box.lines, 21) * scale;
       drawRpBox(pRightX, rY, pRightW, bH, box, fs);
       lastRightMidY = rY + bH / 2;
       rY += bH;
@@ -1176,8 +1235,51 @@ function renderInfusionSchedule(
       });
     }
 
+    if (isLast) {
+      finalStepY = curY;
+      finalStepH = Math.max(lY, rY) - curY;
+    }
+    noteY = Math.max(noteY, rY + 0.14 * scale);
     curY = nextY;
   });
+
+  // Bottom-right flush callout: ALWAYS placed below right-column sideNotes so it NEVER overlaps them!
+  if (data.bottomRightCallout) {
+    const canWidenFinal =
+      hasParallelStep && finalStepY >= noteY - 0.04;
+    const cX = canWidenFinal ? x + w * 0.54 + 0.16 : rightNotesX;
+    const cW = canWidenFinal ? w - w * 0.54 - 0.16 : rightNotesW;
+    const cH = Math.max(0.46, bottomCalloutNatH * scale);
+    const alignedWithFinal =
+      finalStepH > 0 ? finalStepY + Math.max(0, (finalStepH - cH) / 2) : noteY;
+    const cY = Math.min(
+      y + h - cH - 0.02,
+      Math.max(noteY + 0.06, alignedWithFinal)
+    );
+    slide.addShape('rect', {
+      x: cX,
+      y: cY,
+      w: cW,
+      h: cH,
+      fill: { color: calloutHex },
+      line: { type: 'none' },
+    });
+    slide.addText(
+      toRichTextProps(data.bottomRightCallout, theme, {
+        fontSize: Math.max(10, fs + 0.3),
+        fontFace,
+        bold: true,
+      }),
+      {
+        x: cX + 0.08,
+        y: cY + 0.03,
+        w: cW - 0.16,
+        h: cH - 0.06,
+        margin: 0,
+        valign: 'middle',
+      }
+    );
+  }
 
   if (data.oralInstruction) {
     slide.addShape('rect', {
@@ -1302,29 +1404,34 @@ function renderBadgeTables(
   const badgeHex = stripHexHash(theme.badgeBorderColor);
 
   data.sections.forEach((sec) => {
-    // Blue-bordered badge
+    // Blue-bordered badge (auto-widened so longer labels never wrap outside the border)
+    const badgeW = Math.min(
+      w * 0.65,
+      Math.max(2.05, sec.badgeLabel.length * 0.27 + 0.52)
+    );
     slide.addShape('rect', {
       x,
       y: curY,
-      w: 2.05,
+      w: badgeW,
       h: 0.46,
       fill: { color: 'FFFFFF' },
       line: { color: badgeHex, pt: 2.25 },
     });
     slide.addText(sec.badgeLabel, {
-      x,
+      x: x + 0.08,
       y: curY,
-      w: 2.05,
+      w: badgeW - 0.16,
       h: 0.46,
-      fontSize: 18,
+      fontSize: 17.5,
       fontFace,
       bold: true,
       align: 'center',
       valign: 'middle',
       color: stripHexHash(theme.badgeTextColor),
       margin: 0,
+      fit: 'shrink',
     });
-    curY += 0.56;
+    curY += 0.54;
 
     const colPcts = sec.colWidthsPct ?? [40, 60];
     const colW = colPcts.map((p) => (w * p) / 100);
@@ -2081,12 +2188,15 @@ function renderDoseMatrix(
     ),
   ];
 
-  const rowH = [0.92, ...data.rows.map(() => 0.78)];
+  const rowH =
+    data.rows.length >= 4
+      ? [0.76, ...data.rows.map(() => 0.68)]
+      : [0.92, ...data.rows.map(() => 0.78)];
   const totalH = rowH.reduce((a, b) => a + b, 0);
 
   slide.addTable(rows, {
     x,
-    y: y + 0.3,
+    y: y + 0.24,
     w,
     colW,
     rowH,
@@ -2094,12 +2204,13 @@ function renderDoseMatrix(
     margin: [8, 6, 8, 6],
   });
 
+  let nextY = y + 0.24 + totalH + 0.14;
   if (data.unitLabel) {
     slide.addText(data.unitLabel, {
       x,
-      y: y + 0.3 + totalH + 0.16,
+      y: nextY,
       w,
-      h: 0.36,
+      h: 0.34,
       fontSize: 16,
       fontFace,
       bold: true,
@@ -2107,6 +2218,25 @@ function renderDoseMatrix(
       color: stripHexHash(theme.textColor),
       margin: 0,
     });
+    nextY += 0.38;
+  }
+
+  if (data.footnote) {
+    slide.addText(
+      toRichTextProps(data.footnote, theme, {
+        fontSize: 13.5,
+        fontFace,
+        bold: true,
+      }),
+      {
+        x,
+        y: nextY,
+        w,
+        h: 0.42,
+        margin: 0,
+        valign: 'top',
+      }
+    );
   }
 }
 
@@ -2125,19 +2255,41 @@ function renderInfoNotice(
   const headerBgHex = stripHexHash(theme.tableHeaderBg);
   const protoHex = stripHexHash(theme.protocolHeaderColor);
 
-  let curY = y + 0.1;
-  data.blocks.forEach((blk) => {
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
+
+  const blockSpecs = data.blocks.map((blk) => {
     const style = blk.style ?? 'plain';
-    const lineCount =
-      blk.body.split('\n').reduce((s, l) => s + Math.max(1, Math.ceil(l.length / 40)), 0) +
-      (blk.heading ? 1.2 : 0);
-    const blkH = Math.max(0.9, Math.min(2.3, lineCount * 0.36 + 0.36));
+    const bodyLines = stripTags(blk.body)
+      .split('\n')
+      .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / 42)), 0);
+    const headingLines = blk.heading ? 1.15 : 0;
+    const pad = style === 'plain' ? 0.12 : 0.26;
+    const natH = Math.max(0.55, (bodyLines + headingLines) * 0.27 + pad);
+    return { blk, style, natH };
+  });
+
+  const footerH = data.footerRef ? 0.36 : 0.04;
+  const availH = h - footerH - 0.08;
+  const baseGap = 0.2;
+  const natTotal =
+    blockSpecs.reduce((s, b) => s + b.natH, 0) +
+    Math.max(0, blockSpecs.length - 1) * baseGap;
+
+  const scale = natTotal > availH ? Math.max(0.7, availH / natTotal) : 1;
+  const gap = Math.max(0.12, baseGap * scale);
+  const headingFs = Math.max(12, Number((14.5 * scale).toFixed(1)));
+  const bodyFs = Math.max(11, Number((13.5 * scale).toFixed(1)));
+
+  let curY = y + 0.06;
+  blockSpecs.forEach(({ blk, style, natH }) => {
+    const blkH = natH * scale;
 
     if (style === 'formula' || style === 'callout' || style === 'alert') {
       slide.addShape('roundRect', {
-        x: x + 0.12,
+        x: x + 0.08,
         y: curY,
-        w: w - 0.24,
+        w: w - 0.16,
         h: blkH,
         rectRadius: 0.04,
         fill: {
@@ -2160,7 +2312,7 @@ function renderInfoNotice(
       runs.push({
         text: blk.heading,
         options: {
-          fontSize: 15,
+          fontSize: headingFs,
           fontFace,
           bold: true,
           color: stripHexHash(style === 'alert' ? theme.accentRed : theme.textColor),
@@ -2170,7 +2322,7 @@ function renderInfoNotice(
     }
     runs.push(
       ...toRichTextProps(blk.body, theme, {
-        fontSize: 14,
+        fontSize: bodyFs,
         fontFace,
         bold: true,
         defaultColor: style === 'alert' ? theme.accentRed : theme.textColor,
@@ -2178,15 +2330,15 @@ function renderInfoNotice(
     );
 
     slide.addText(runs, {
-      x: x + 0.26,
-      y: curY + 0.1,
-      w: w - 0.52,
-      h: blkH - 0.2,
+      x: x + (style === 'plain' ? 0.12 : 0.24),
+      y: curY + (style === 'plain' ? 0.04 : 0.1),
+      w: w - (style === 'plain' ? 0.24 : 0.48),
+      h: blkH - (style === 'plain' ? 0.08 : 0.2),
       margin: 0,
-      valign: 'middle',
+      valign: style === 'plain' ? 'top' : 'middle',
     });
 
-    curY += blkH + 0.22;
+    curY += blkH + gap;
   });
 
   if (data.footerRef) {
