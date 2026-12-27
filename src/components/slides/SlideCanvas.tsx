@@ -695,8 +695,20 @@ const NotesAndTableBody: React.FC<{
   slide: NotesAndTableSlide;
   theme: DesignTheme;
 }> = ({ slide, theme }) => {
+  const rowCount = slide.rows.length;
+  const noteLines = slide.notes.reduce(
+    (sum, n) => sum + n.split('\n').length + Math.floor(n.length / 44),
+    0
+  );
+  const densityClass =
+    rowCount >= 8 || (rowCount >= 6 && noteLines >= 4)
+      ? 'notes-table-ultra'
+      : rowCount >= 5 || noteLines >= 3
+      ? 'notes-table-dense'
+      : '';
+
   return (
-    <div className="notes-table-layout">
+    <div className={`notes-table-layout ${densityClass}`}>
       <div className="notes-block">
         {slide.notes.map((note, idx) => (
           <div key={idx} className="notes-line">

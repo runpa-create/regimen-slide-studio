@@ -1313,6 +1313,48 @@
   padding: 12px 14px;
 }
 
+.notes-table-dense {
+  gap: 12px;
+  padding-top: 2px;
+}
+
+.notes-table-dense .notes-block {
+  gap: 6px;
+}
+
+.notes-table-dense .notes-line {
+  font-size: 16.5px;
+  line-height: 1.32;
+}
+
+.notes-table-dense .notes-table th,
+.notes-table-dense .notes-table td {
+  font-size: 15.5px;
+  padding: 7px 9px;
+  line-height: 1.25;
+}
+
+.notes-table-ultra {
+  gap: 8px;
+  padding-top: 0;
+}
+
+.notes-table-ultra .notes-block {
+  gap: 4px;
+}
+
+.notes-table-ultra .notes-line {
+  font-size: 14.5px;
+  line-height: 1.25;
+}
+
+.notes-table-ultra .notes-table th,
+.notes-table-ultra .notes-table td {
+  font-size: 13.5px;
+  padding: 5px 7px;
+  line-height: 1.2;
+}
+
 /* ==================== 8. Dose Matrix ==================== */
 .dose-matrix-layout {
   display: flex;

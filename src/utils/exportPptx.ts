@@ -1961,24 +1961,43 @@ function renderNotesAndTable(
   const borderHex = stripHexHash(theme.borderColor);
   const headerBg = stripHexHash(theme.tableHeaderBg);
 
+  const rowCount = data.rows.length;
+  const noteLines = data.notes.reduce(
+    (sum, n) => sum + n.split('\n').length + Math.floor(n.length / 44),
+    0
+  );
+  const isUltra = rowCount >= 8 || (rowCount >= 6 && noteLines >= 4);
+  const isDense = !isUltra && (rowCount >= 5 || noteLines >= 3);
+
+  const noteFs = isUltra ? 11.5 : isDense ? 13 : 15;
+  const cellFs = isUltra ? 10.5 : isDense ? 12 : 14.5;
+  const notesText = data.notes.join('\n');
+  const notesH = Math.min(
+    isUltra ? 1.05 : isDense ? 1.3 : 1.7,
+    Math.max(0.55, noteLines * (isUltra ? 0.22 : isDense ? 0.25 : 0.3) + 0.16)
+  );
+
   slide.addText(
-    toRichTextProps(data.notes.join('\n\n'), theme, {
-      fontSize: 15,
+    toRichTextProps(notesText, theme, {
+      fontSize: noteFs,
       fontFace,
       bold: true,
     }),
-    { x: x + 0.14, y: y + 0.08, w: w - 0.28, h: 1.9, margin: 0, valign: 'top' }
+    { x: x + 0.12, y: y + 0.04, w: w - 0.24, h: notesH, margin: 0, valign: 'top' }
   );
 
-  const colPcts = data.colWidthsPct ?? [16, 36, 48];
-  const colW = colPcts.map((p) => (w * p) / 100);
+  const colCount = Math.max(data.columns.length, 1);
+  const colW =
+    data.colWidthsPct && data.colWidthsPct.length === colCount
+      ? data.colWidthsPct.map((p) => (w * p) / 100)
+      : Array(colCount).fill(w / colCount);
 
   const rows: PptxGenJS.TableRow[] = [
     data.columns.map((c) => ({
       text: c,
       options: {
         bold: true,
-        fontSize: 14.5,
+        fontSize: cellFs,
         fontFace,
         align: 'center',
         valign: 'middle',
@@ -1993,7 +2012,7 @@ function renderNotesAndTable(
         if (span === 0) return;
         cells.push({
           text: toRichTextProps(cell, theme, {
-            fontSize: 14.5,
+            fontSize: cellFs,
             fontFace,
             bold: true,
             align: ci === 0 ? 'center' : 'left',
@@ -2011,11 +2030,11 @@ function renderNotesAndTable(
 
   slide.addTable(rows, {
     x,
-    y: y + 2.2,
+    y: y + notesH + (isUltra ? 0.12 : isDense ? 0.18 : 0.28),
     w,
     colW,
     border: { pt: 1, color: borderHex },
-    margin: [8, 10, 8, 10],
+    margin: isUltra ? [3, 5, 3, 5] : isDense ? [5, 7, 5, 7] : [8, 10, 8, 10],
   });
 }
 
