@@ -1398,7 +1398,9 @@ export default function App() {
                 deck: u.nextDeck,
                 category: u.record.category,
                 status: u.record.status,
-                changeNote: `[レイアウト自動最適化] ${u.changedSlides}スライドにcompact/dense・推奨倍率を適用`,
+                changeNote:
+                  u.changeNote ??
+                  `[レイアウト自動最適化] ${u.changedSlides}スライドにcompact/dense・推奨倍率を適用`,
                 currentVersion: u.record.version,
                 forceOverwrite: true,
               });

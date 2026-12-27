@@ -15,7 +15,12 @@ interface LayoutAuditModalProps {
   onClose: () => void;
   onJumpToSlide: (record: RegimenRecord, slideIndex: number) => void;
   onBatchOptimize: (
-    updates: { record: RegimenRecord; nextDeck: RegimenRecord['deck']; changedSlides: number }[]
+    updates: {
+      record: RegimenRecord;
+      nextDeck: RegimenRecord['deck'];
+      changedSlides: number;
+      changeNote?: string;
+    }[]
   ) => Promise<void>;
 }
 
@@ -26,6 +31,7 @@ export const LayoutAuditModal: React.FC<LayoutAuditModalProps> = ({
   onJumpToSlide,
   onBatchOptimize,
 }) => {
+  const [auditTab, setAuditTab] = useState<'overflow' | 'empty'>('overflow');
   const [severityFilter, setSeverityFilter] = useState<'all' | LayoutSeverity>('all');
   const [kindFilter, setKindFilter] = useState<'all' | SlideKind>('all');
   const [search, setSearch] = useState('');
@@ -37,6 +43,60 @@ export const LayoutAuditModal: React.FC<LayoutAuditModalProps> = ({
     () => new Map(records.map((r) => [r.id, r])),
     [records]
   );
+
+  const filteredEmpty = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return summary.emptySlides.filter((it) => {
+      if (!q) return true;
+      return (
+        it.protocolNumber.toLowerCase().includes(q) ||
+        it.regimenName.toLowerCase().includes(q) ||
+        it.slideTitle.toLowerCase().includes(q) ||
+        it.reason.toLowerCase().includes(q) ||
+        it.previewText.toLowerCase().includes(q)
+      );
+    });
+  }, [summary.emptySlides, search]);
+
+  const handleBatchDeleteEmpty = async () => {
+    const byRec = new Map<string, Set<number>>();
+    for (const em of filteredEmpty) {
+      const set = byRec.get(em.recordId) ?? new Set<number>();
+      set.add(em.slideIndex);
+      byRec.set(em.recordId, set);
+    }
+    const updates: {
+      record: RegimenRecord;
+      nextDeck: RegimenRecord['deck'];
+      changedSlides: number;
+      changeNote?: string;
+    }[] = [];
+    for (const [recId, idxSet] of byRec.entries()) {
+      const rec = recordById.get(recId);
+      if (!rec) continue;
+      const kept = rec.deck.slides.filter((_, idx) => !idxSet.has(idx));
+      if (kept.length === 0 || kept.length === rec.deck.slides.length) continue;
+      const removed = rec.deck.slides.length - kept.length;
+      updates.push({
+        record: rec,
+        nextDeck: { ...rec.deck, slides: kept },
+        changedSlides: removed,
+        changeNote: `[空スライド整理] 無意味・画像抜けスライド ${removed} 枚を削除`,
+      });
+    }
+    if (updates.length === 0) return;
+    const totalRemoved = updates.reduce((s, u) => s + u.changedSlides, 0);
+    const ok = window.confirm(
+      `検出された ${updates.length} レジメンの空・ダミースライド計 ${totalRemoved} 枚を削除して保存しますか？\n（改訂履歴に直前の版が残るため復元可能です）`
+    );
+    if (!ok) return;
+    setApplying(true);
+    try {
+      await onBatchOptimize(updates);
+    } finally {
+      setApplying(false);
+    }
+  };
 
   const filteredIssues = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -133,10 +193,38 @@ export const LayoutAuditModal: React.FC<LayoutAuditModalProps> = ({
             <span>軽微超過（やや過密）</span>
             <strong>{summary.mediumCount} 枚</strong>
           </div>
-          <div className="audit-kpi audit-kpi-ok">
-            <span>自動フィット保護</span>
-            <strong>全スライド ON</strong>
+          <div
+            className={`audit-kpi ${
+              summary.emptySlides.length > 0 ? 'audit-kpi-high' : 'audit-kpi-ok'
+            }`}
+            style={{ cursor: 'pointer' }}
+            onClick={() => setAuditTab('empty')}
+          >
+            <span>空・画像抜けスライド</span>
+            <strong>{summary.emptySlides.length} 枚</strong>
           </div>
+        </div>
+
+        {/* Mode Tabs */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${
+              auditTab === 'overflow' ? 'btn-primary' : 'btn-secondary'
+            }`}
+            onClick={() => setAuditTab('overflow')}
+          >
+            はみ出し・過密診断 ({summary.issues.length})
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${
+              auditTab === 'empty' ? 'btn-primary' : 'btn-secondary'
+            }`}
+            onClick={() => setAuditTab('empty')}
+          >
+            空・画像抜け・ダミー検出 ({summary.emptySlides.length})
+          </button>
         </div>
 
         {/* Filters */}
@@ -175,7 +263,63 @@ export const LayoutAuditModal: React.FC<LayoutAuditModalProps> = ({
 
         {/* Issue List */}
         <div className="audit-list-wrap">
-          {filteredIssues.length === 0 ? (
+          {auditTab === 'empty' ? (
+            filteredEmpty.length === 0 ? (
+              <div className="library-empty">
+                空スライド・画像抜け・リンク用ダミースライドは 0 件です。すべて健全です！
+              </div>
+            ) : (
+              <table className="library-table audit-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 88 }}>No.</th>
+                    <th>レジメン / 対象スライド</th>
+                    <th style={{ width: 120 }}>テンプレート</th>
+                    <th>検出理由・中身プレビュー</th>
+                    <th style={{ width: 115 }}>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredEmpty.map((em) => {
+                    const rec = recordById.get(em.recordId);
+                    return (
+                      <tr key={em.key}>
+                        <td className="mono-cell">{em.protocolNumber}</td>
+                        <td>
+                          <div className="audit-reg-name">{em.regimenName}</div>
+                          <div className="audit-slide-sub">
+                            スライド {em.slideIndex + 1}：{em.slideTitle}
+                          </div>
+                        </td>
+                        <td>
+                          <span className="audit-kind-tag">
+                            {SLIDE_KIND_LABELS[em.slideKind]}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="audit-reason">{em.reason}</div>
+                          <div className="audit-slide-sub">
+                            {em.previewText}
+                          </div>
+                        </td>
+                        <td>
+                          {rec && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => onJumpToSlide(rec, em.slideIndex)}
+                            >
+                              開いて確認
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )
+          ) : filteredIssues.length === 0 ? (
             <div className="library-empty">
               条件に一致するはみ出し要注意スライドはありません。すべて収容良好です。
             </div>
@@ -249,7 +393,7 @@ export const LayoutAuditModal: React.FC<LayoutAuditModalProps> = ({
             ※ 画面表示・PPTX出力は自動フィット済みですが、一括最適化で各レジメンに最適倍率・compact/dense設定を保存しておくと編集時も安定します。
           </div>
           <div className="audit-footer-btns">
-            {canEdit && filteredIssues.length > 0 && (
+            {canEdit && auditTab === 'overflow' && filteredIssues.length > 0 && (
               <button
                 type="button"
                 className="btn btn-primary"
@@ -259,6 +403,18 @@ export const LayoutAuditModal: React.FC<LayoutAuditModalProps> = ({
                 {applying
                   ? '一括最適化を保存中...'
                   : `表示中の ${filteredIssues.length} 枚へ最適設定を一括保存`}
+              </button>
+            )}
+            {canEdit && auditTab === 'empty' && filteredEmpty.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleBatchDeleteEmpty}
+                disabled={applying}
+              >
+                {applying
+                  ? '削除保存中...'
+                  : `表示中の空スライド ${filteredEmpty.length} 枚を一括削除`}
               </button>
             )}
             <button type="button" className="btn btn-secondary" onClick={onClose}>

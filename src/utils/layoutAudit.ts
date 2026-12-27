@@ -3,6 +3,19 @@ import type { RegimenCategory, RegimenRecord } from '../services/regimenReposito
 
 export type LayoutSeverity = 'high' | 'medium';
 
+export interface EmptySlideIssue {
+  key: string;
+  recordId: string;
+  protocolNumber: string;
+  regimenName: string;
+  slideIndex: number;
+  slideId: string;
+  slideKind: SlideKind;
+  slideTitle: string;
+  reason: string;
+  previewText: string;
+}
+
 export interface LayoutAuditIssue {
   key: string;
   recordId: string;
@@ -31,6 +44,7 @@ export interface LayoutAuditSummary {
   highCount: number;
   mediumCount: number;
   issues: LayoutAuditIssue[];
+  emptySlides: EmptySlideIssue[];
 }
 
 export const SLIDE_KIND_LABELS: Record<SlideKind, string> = {
@@ -279,11 +293,123 @@ export function inspectSlideLayout(
   };
 }
 
+export function detectEmptyOrStubSlide(
+  slide: RegimenSlide
+): { isEmpty: boolean; reason: string; previewText: string } {
+  const raw = JSON.stringify(slide);
+  if (raw.includes('ココをクリック') && raw.length < 380) {
+    return {
+      isEmpty: true,
+      reason: '旧PPTリンク用ダミー（「ココをクリック」のみ）',
+      previewText: '投与管理の詳細 / ココをクリック',
+    };
+  }
+  if (raw.includes('元プロトコールでは適正使用ガイドの図表画像')) {
+    return {
+      isEmpty: true,
+      reason: '画像抜けプレースホルダー',
+      previewText: slide.title,
+    };
+  }
+
+  let bodyText = '';
+  let isStructEmpty = false;
+  switch (slide.kind) {
+    case 'criteria_list':
+      bodyText = [
+        slide.intro ?? '',
+        ...slide.items.map(
+          (it) =>
+            it.text +
+            (it.subCriteria ?? []).map((sc) => sc.label + sc.value).join('')
+        ),
+      ]
+        .join('')
+        .trim();
+      isStructEmpty = slide.items.length === 0;
+      break;
+    case 'info_notice':
+      bodyText = slide.blocks
+        .map((b) => (b.heading ?? '') + (b.body ?? ''))
+        .join('')
+        .trim();
+      isStructEmpty = slide.blocks.length === 0;
+      break;
+    case 'notes_and_table':
+      bodyText = [
+        ...slide.notes,
+        ...slide.rows.flatMap((r) => r.cells),
+      ]
+        .join('')
+        .trim();
+      isStructEmpty = slide.rows.length === 0;
+      break;
+    case 'adverse_event_table':
+      bodyText = slide.sections
+        .flatMap((sec) => [
+          sec.sectionTitle,
+          ...sec.rows.map((r) => r.gradeOrCondition + r.action),
+        ])
+        .join('')
+        .trim();
+      isStructEmpty =
+        slide.sections.length === 0 ||
+        slide.sections.every((sec) => sec.rows.length === 0);
+      break;
+    case 'badge_tables':
+      bodyText = slide.sections
+        .flatMap((sec) => [sec.badgeLabel, ...sec.rows.flat()])
+        .join('')
+        .trim();
+      isStructEmpty =
+        slide.sections.length === 0 ||
+        slide.sections.every((sec) => sec.rows.length === 0);
+      break;
+    case 'dose_matrix':
+      bodyText = slide.rows.flat().join('').trim();
+      isStructEmpty = slide.rows.length === 0;
+      break;
+    case 'flowchart_guide':
+      if (slide.mode === 'image' && !slide.imageDataUrl) {
+        return {
+          isEmpty: true,
+          reason: '図版画像が未登録',
+          previewText: slide.diagramTitle ?? slide.title,
+        };
+      }
+      return { isEmpty: false, reason: '', previewText: '' };
+    case 'regimen_overview':
+    case 'infusion_schedule':
+      return { isEmpty: false, reason: '', previewText: '' };
+  }
+
+  const clean = stripTags(bodyText);
+  if (isStructEmpty || clean.length === 0) {
+    return {
+      isEmpty: true,
+      reason: '本文・表が空のスライド',
+      previewText: clean.slice(0, 40) || '（空）',
+    };
+  }
+  if (
+    clean.length < 30 &&
+    (clean.includes('＜') || clean.includes('<') || clean.includes('下記'))
+  ) {
+    return {
+      isEmpty: true,
+      reason: '見出しのみ（元画像・表の欠落疑い）',
+      previewText: clean,
+    };
+  }
+  return { isEmpty: false, reason: '', previewText: '' };
+}
+
 export function auditAllRegimensLayout(
   records: RegimenRecord[]
 ): LayoutAuditSummary {
   let totalSlides = 0;
   const issues: LayoutAuditIssue[] = [];
+  const emptySlides: EmptySlideIssue[] = [];
   const affectedRegimens = new Set<string>();
 
   for (const rec of records) {
@@ -292,6 +418,22 @@ export function auditAllRegimensLayout(
     totalSlides += slides.length;
 
     slides.forEach((slide, idx) => {
+      const emptyCheck = detectEmptyOrStubSlide(slide);
+      if (emptyCheck.isEmpty) {
+        emptySlides.push({
+          key: `empty::${rec.id}::${slide.id}::${idx}`,
+          recordId: rec.id,
+          protocolNumber: rec.protocolNumber,
+          regimenName: rec.regimenName,
+          slideIndex: idx,
+          slideId: slide.id,
+          slideKind: slide.kind,
+          slideTitle: slide.title || `スライド ${idx + 1}`,
+          reason: emptyCheck.reason,
+          previewText: emptyCheck.previewText,
+        });
+      }
+
       const res = inspectSlideLayout(slide, ratio);
       const effScale =
         typeof slide.fontScale === 'number' && Number.isFinite(slide.fontScale)
@@ -347,6 +489,7 @@ export function auditAllRegimensLayout(
     highCount: issues.filter((i) => i.severity === 'high').length,
     mediumCount: issues.filter((i) => i.severity === 'medium').length,
     issues,
+    emptySlides,
   };
 }
 
