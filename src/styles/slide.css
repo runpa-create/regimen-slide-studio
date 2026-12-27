@@ -66,6 +66,15 @@
 .slide-body {
   flex: 1;
   min-height: 0;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.slide-body-fit-inner {
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
 }
@@ -1352,6 +1361,27 @@
 .notes-table-ultra .notes-table td {
   font-size: 13.5px;
   padding: 5px 7px;
+  line-height: 1.2;
+}
+
+.notes-table-micro {
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.notes-table-micro .notes-block {
+  gap: 3px;
+}
+
+.notes-table-micro .notes-line {
+  font-size: 13.5px;
+  line-height: 1.22;
+}
+
+.notes-table-micro .notes-table th,
+.notes-table-micro .notes-table td {
+  font-size: 12px;
+  padding: 4px 6px;
   line-height: 1.2;
 }
 

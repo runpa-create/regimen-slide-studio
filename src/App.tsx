@@ -44,6 +44,7 @@ import {
 import {
   getLogicalDimensions,
   SlideCanvas,
+  type SlideFitMetrics,
 } from './components/slides/SlideCanvas';
 import { SlideEditorPanel } from './components/SlideEditorPanel';
 import { DesignPanel } from './components/DesignPanel';
@@ -55,6 +56,7 @@ import {
   VersionHistoryModal,
 } from './components/SaveAndHistoryModals';
 import { BulkPolicyModal } from './components/BulkPolicyModal';
+import { LayoutAuditModal } from './components/LayoutAuditModal';
 import {
   CombinationWizardModal,
   type CombinationModalInitialTab,
@@ -129,6 +131,12 @@ export default function App() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
+  const [showLayoutAudit, setShowLayoutAudit] = useState(false);
+  const [slideFitMetrics, setSlideFitMetrics] = useState<SlideFitMetrics>({
+    scale: 1,
+    rawOverflowPx: 0,
+    autoFitted: false,
+  });
   const [bulkFamilyParent, setBulkFamilyParent] = useState<RegimenRecord | null>(null);
   const [comboModal, setComboModal] = useState<{
     open: boolean;
@@ -931,6 +939,7 @@ export default function App() {
             setBulkFamilyParent(familyParent ?? null);
             setShowBulkModal(true);
           }}
+          onOpenLayoutAudit={() => setShowLayoutAudit(true)}
           onOpenCombinationWizard={(baseRec, initialTab = 'wizard') => {
             setComboModal({ open: true, baseRecord: baseRec, initialTab });
           }}
@@ -1071,6 +1080,7 @@ export default function App() {
                   slideIndex={safeIndex}
                   totalSlides={deck.slides.length}
                   showGuides={showGuides}
+                  onFitMetrics={setSlideFitMetrics}
                 />
               </div>
             </div>
@@ -1100,6 +1110,20 @@ export default function App() {
               <span className="stage-dim-tag">
                 {deck.theme.aspectRatio} · v{activeVersion}
               </span>
+              {slideFitMetrics.autoFitted ? (
+                <span
+                  className="stage-fit-pill fitted"
+                  title={`元サイズで +${slideFitMetrics.rawOverflowPx}px 超過していたため ${Math.round(
+                    slideFitMetrics.scale * 100
+                  )}% に自動収容しています`}
+                >
+                  自動フィット {Math.round(slideFitMetrics.scale * 100)}%
+                </span>
+              ) : typeof activeSlide.fontScale === 'number' ? (
+                <span className="stage-fit-pill manual">
+                  倍率 {Math.round(activeSlide.fontScale * 100)}%
+                </span>
+              ) : null}
               <span
                 className="status-badge"
                 style={{
@@ -1335,6 +1359,65 @@ export default function App() {
               }
             }
             showToast(msg);
+          }}
+        />
+      )}
+
+      {/* Layout Overflow Audit & Batch Optimization Modal */}
+      {showLayoutAudit && (
+        <LayoutAuditModal
+          records={records}
+          canEdit={
+            !isSupabaseConfigured ||
+            profile?.role === 'admin' ||
+            profile?.role === 'editor'
+          }
+          onClose={() => setShowLayoutAudit(false)}
+          onJumpToSlide={(rec, slideIndex) => {
+            setDeck(structuredClone(rec.deck));
+            setActiveRecordId(rec.id);
+            setActiveCategory(rec.category);
+            setActiveStatus(rec.status);
+            setActiveVersion(rec.version);
+            setHasUnsavedChanges(false);
+            setActiveIndex(
+              Math.max(0, Math.min(slideIndex, rec.deck.slides.length - 1))
+            );
+            setShowLayoutAudit(false);
+            setView('studio');
+            showToast(
+              `No.${rec.protocolNumber} ${rec.regimenName}（スライド ${slideIndex + 1}）を開きました`
+            );
+          }}
+          onBatchOptimize={async (updates) => {
+            let savedRegs = 0;
+            let savedSlides = 0;
+            for (const u of updates) {
+              await saveRegimen({
+                id: u.record.id,
+                deck: u.nextDeck,
+                category: u.record.category,
+                status: u.record.status,
+                changeNote: `[レイアウト自動最適化] ${u.changedSlides}スライドにcompact/dense・推奨倍率を適用`,
+                currentVersion: u.record.version,
+                forceOverwrite: true,
+              });
+              savedRegs += 1;
+              savedSlides += u.changedSlides;
+            }
+            const list = await listRegimens();
+            setRecords(list);
+            if (activeRecordId) {
+              const updatedActive = list.find((r) => r.id === activeRecordId);
+              if (updatedActive) {
+                setDeck(structuredClone(updatedActive.deck));
+                setActiveVersion(updatedActive.version);
+                setHasUnsavedChanges(false);
+              }
+            }
+            showToast(
+              `${savedRegs} レジメン（${savedSlides} スライド）のレイアウト最適化を保存しました`
+            );
           }}
         />
       )}

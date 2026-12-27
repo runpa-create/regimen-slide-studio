@@ -9,6 +9,7 @@ import {
 } from '../services/regimenRepository';
 import type { LocalFolderState } from '../services/localFolderStorage';
 import { SAMPLE_DECK_LIBRARY } from '../data/hospitalStandards';
+import { auditAllRegimensLayout } from '../utils/layoutAudit';
 import { IconCopy, IconEdit, IconPlus, IconTrash } from './Icons';
 
 interface RegimenLibraryViewProps {
@@ -23,6 +24,7 @@ interface RegimenLibraryViewProps {
   onDeleteRecord: (rec: RegimenRecord) => void;
   onOpenHistory: (rec: RegimenRecord) => void;
   onOpenBulkPolicy: (familyParent?: RegimenRecord | null) => void;
+  onOpenLayoutAudit: () => void;
   onOpenCombinationWizard: (baseRec: RegimenRecord | null, tab?: 'wizard' | 'ai_diff' | 'modules') => void;
   onRefresh: () => void;
   folderState: LocalFolderState;
@@ -47,6 +49,7 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
   onDeleteRecord,
   onOpenHistory,
   onOpenBulkPolicy,
+  onOpenLayoutAudit,
   onOpenCombinationWizard,
   onRefresh,
   folderState,
@@ -100,6 +103,11 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
     return map;
   }, [records]);
 
+  const layoutAuditCount = useMemo(
+    () => auditAllRegimensLayout(records).issues.length,
+    [records]
+  );
+
   const formatDate = (iso: string) => {
     try {
       const d = new Date(iso);
@@ -151,6 +159,17 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
                 <span>併用モジュール管理</span>
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onOpenLayoutAudit}
+              title="全レジメンのスライドはみ出し・高密度テーブルを一括診断して修正"
+            >
+              <span>レイアウト診断</span>
+              {layoutAuditCount > 0 && (
+                <span className="audit-nav-pill">{layoutAuditCount}</span>
+              )}
+            </button>
             <button
               type="button"
               className="btn btn-secondary"

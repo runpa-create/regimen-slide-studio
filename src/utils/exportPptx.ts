@@ -177,19 +177,19 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
         renderCriteriaList(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'badge_tables':
-        renderBadgeTables(slide, slideData, theme, fontFace, M, bodyY, CW);
+        renderBadgeTables(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'flowchart_guide':
         renderFlowchartGuide(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'adverse_event_table':
-        renderAdverseEventTable(slide, slideData, theme, fontFace, M, bodyY, CW);
+        renderAdverseEventTable(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'notes_and_table':
-        renderNotesAndTable(slide, slideData, theme, fontFace, M, bodyY, CW);
+        renderNotesAndTable(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'dose_matrix':
-        renderDoseMatrix(slide, slideData, theme, fontFace, M, bodyY, CW);
+        renderDoseMatrix(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'info_notice':
         renderInfoNotice(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
@@ -1313,17 +1313,37 @@ function renderCriteriaList(
   x: number,
   y: number,
   w: number,
-  _h: number
+  h: number
 ) {
   let curY = y;
-  const fs = data.compact ? 12.5 : 13.8;
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
+  const baseFs = data.compact ? 12.5 : 13.8;
+  const cpl = data.compact ? 48 : 42;
+  const introH = data.intro ? 0.42 : 0;
+  const totalLines = data.items.reduce((sum, it) => {
+    const tLines = stripTags(it.text)
+      .split('\n')
+      .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / cpl)), 0);
+    const subLines = (it.subCriteria?.length ?? 0) * 0.92;
+    return sum + tLines + subLines + 0.18;
+  }, 0);
+  const estH = introH + totalLines * (baseFs / 72) * 1.55;
+  const autoScale = estH > h ? Math.max(0.62, (h - 0.08) / estH) : 1;
+  const userScale = data.fontScale ?? 1;
+  const finalScale = Math.min(autoScale, userScale);
+  const fs = Math.max(8.5, Number((baseFs * finalScale).toFixed(1)));
 
   if (data.intro) {
     slide.addText(
-      toRichTextProps(data.intro, theme, { fontSize: 14.5, fontFace, bold: true }),
-      { x: x + 0.1, y: curY, w: w - 0.2, h: 0.36, margin: 0 }
+      toRichTextProps(data.intro, theme, {
+        fontSize: Math.max(10, Number((14.5 * finalScale).toFixed(1))),
+        fontFace,
+        bold: true,
+      }),
+      { x: x + 0.1, y: curY, w: w - 0.2, h: 0.36 * finalScale, margin: 0 }
     );
-    curY += 0.42;
+    curY += 0.42 * finalScale;
   }
 
   const rows: PptxGenJS.TableRow[] = [];
@@ -1396,33 +1416,60 @@ function renderBadgeTables(
   fontFace: string,
   x: number,
   y: number,
-  w: number
+  w: number,
+  h: number
 ) {
-  let curY = y + 0.06;
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
   const borderHex = stripHexHash(theme.borderColor);
   const headerBg = stripHexHash(theme.tableHeaderBg);
   const badgeHex = stripHexHash(theme.badgeBorderColor);
 
-  data.sections.forEach((sec) => {
+  const secNatHeights = data.sections.map((sec) => {
+    const colPcts = sec.colWidthsPct ?? [40, 60];
+    const rowsH = sec.rows.reduce((sum, r) => {
+      const mx = r.reduce((m, cell, ci) => {
+        const pct = colPcts[ci] ?? 50;
+        const cpl = Math.max(8, Math.round(44 * (pct / 100)));
+        const ln = stripTags(cell)
+          .split('\n')
+          .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / cpl)), 0);
+        return Math.max(m, ln);
+      }, 1);
+      return sum + mx * 0.28 + 0.18;
+    }, 0);
+    return 0.54 + 0.42 + rowsH + 0.24;
+  });
+  const natTotal = secNatHeights.reduce((a, b) => a + b, 0);
+  const autoScale = natTotal > h ? Math.max(0.55, (h - 0.06) / natTotal) : 1;
+  const s = Math.min(autoScale, data.fontScale ?? 1);
+  const cellFs = Math.max(8.5, Number((14.5 * s).toFixed(1)));
+  const badgeFs = Math.max(10.5, Number((17.5 * s).toFixed(1)));
+  const badgeH = Math.max(0.3, 0.46 * s);
+  const padV = Math.max(2, Math.round(6 * s));
+
+  let curY = y + 0.04;
+
+  data.sections.forEach((sec, si) => {
     // Blue-bordered badge (auto-widened so longer labels never wrap outside the border)
     const badgeW = Math.min(
       w * 0.65,
-      Math.max(2.05, sec.badgeLabel.length * 0.27 + 0.52)
+      Math.max(1.85, sec.badgeLabel.length * (0.27 * s) + 0.48)
     );
     slide.addShape('rect', {
       x,
       y: curY,
       w: badgeW,
-      h: 0.46,
+      h: badgeH,
       fill: { color: 'FFFFFF' },
-      line: { color: badgeHex, pt: 2.25 },
+      line: { color: badgeHex, pt: 2 },
     });
     slide.addText(sec.badgeLabel, {
       x: x + 0.08,
       y: curY,
       w: badgeW - 0.16,
-      h: 0.46,
-      fontSize: 17.5,
+      h: badgeH,
+      fontSize: badgeFs,
       fontFace,
       bold: true,
       align: 'center',
@@ -1431,7 +1478,7 @@ function renderBadgeTables(
       margin: 0,
       fit: 'shrink',
     });
-    curY += 0.54;
+    curY += badgeH + 0.08 * s;
 
     const colPcts = sec.colWidthsPct ?? [40, 60];
     const colW = colPcts.map((p) => (w * p) / 100);
@@ -1441,7 +1488,7 @@ function renderBadgeTables(
         text: c,
         options: {
           bold: true,
-          fontSize: 14.5,
+          fontSize: cellFs,
           fontFace,
           align: 'center',
           valign: 'middle',
@@ -1452,7 +1499,7 @@ function renderBadgeTables(
       ...sec.rows.map((r) =>
         r.map((cell, ci) => ({
           text: toRichTextProps(cell, theme, {
-            fontSize: 14.5,
+            fontSize: cellFs,
             fontFace,
             bold: true,
             align: ci === 0 ? 'center' : 'left',
@@ -1471,10 +1518,10 @@ function renderBadgeTables(
       w,
       colW,
       border: { pt: 1, color: borderHex },
-      margin: [6, 8, 6, 8],
+      margin: [padV, 8, padV, 8],
     });
 
-    curY += 0.48 + sec.rows.length * 0.56 + 0.3;
+    curY += (secNatHeights[si] - 0.54) * s;
   });
 }
 
@@ -1953,17 +2000,50 @@ function renderAdverseEventTable(
   fontFace: string,
   x: number,
   y: number,
-  w: number
+  w: number,
+  h: number
 ) {
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
   const borderHex = stripHexHash(theme.borderColor);
   const headerBg = stripHexHash(theme.tableHeaderBg);
-  const fs = data.dense ? 10.5 : 15;
-  const headerFs = data.dense ? 12 : 14.5;
+  const baseFs = data.dense ? 10.5 : 14;
+  const baseHeaderFs = data.dense ? 12 : 14.5;
 
-  // Determine max column count (if any section uses 3 cols, align nicely per table)
+  // Estimate natural height across all stacked sections using real wrapped lines
+  const secEstH = data.sections.map((sec) => {
+    const hasSub = Boolean(sec.hasSubConditionCol);
+    const widthsPct = sec.colWidthsPct ?? (hasSub ? [22, 22, 56] : [28, 72]);
+    const cplBase = Math.round((w * 72) / (baseFs * 1.15));
+    const rowsH = sec.rows.reduce((sum, r) => {
+      const l1 = stripTags(r.gradeOrCondition)
+        .split('\n')
+        .reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(6, Math.round(cplBase * widthsPct[0] / 100)))), 0);
+      const l2 = hasSub
+        ? stripTags(r.subCondition ?? '')
+            .split('\n')
+            .reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(6, Math.round(cplBase * widthsPct[1] / 100)))), 0)
+        : 0;
+      const la = stripTags(r.action)
+        .split('\n')
+        .reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(10, Math.round(cplBase * widthsPct[widthsPct.length - 1] / 100)))), 0);
+      const maxL = Math.max(1, l1, l2, la);
+      return sum + maxL * ((baseFs / 72) * 1.42) + (data.dense ? 0.14 : 0.22);
+    }, 0);
+    return 0.34 + rowsH + 0.1;
+  });
+
+  const natTotal = secEstH.reduce((a, b) => a + b, 0);
+  const autoScale = natTotal > h ? Math.max(0.55, (h - 0.06) / natTotal) : 1;
+  const s = Math.min(autoScale, data.fontScale ?? 1);
+  const fs = Math.max(7.5, Number((baseFs * s).toFixed(1)));
+  const headerFs = Math.max(8.5, Number((baseHeaderFs * s).toFixed(1)));
+  const padV = Math.max(2, Math.round((data.dense ? 4 : 8) * s));
+  const padH = Math.max(4, Math.round((data.dense ? 6 : 10) * s));
+
   let curY = y;
 
-  data.sections.forEach((sec) => {
+  data.sections.forEach((sec, si) => {
     const hasSub = Boolean(sec.hasSubConditionCol);
     const totalCols = hasSub ? 3 : 2;
     const widthsPct = sec.colWidthsPct ?? (hasSub ? [22, 22, 56] : [28, 72]);
@@ -2040,18 +2120,10 @@ function renderAdverseEventTable(
       w,
       colW,
       border: { pt: 1, color: borderHex },
-      margin: data.dense ? [4, 6, 4, 6] : [8, 10, 8, 10],
+      margin: [padV, padH, padV, padH],
     });
 
-    // Estimate section height for stacked tables (Slide 7)
-    const estimatedLines = sec.rows.reduce((sum, r) => {
-      const aLines = Math.max(
-        r.action.split('\n').length,
-        Math.ceil(r.action.length / 36)
-      );
-      return sum + Math.max(1.5, aLines * 0.72);
-    }, 0);
-    curY += 0.34 + estimatedLines * (data.dense ? 0.25 : 0.4);
+    curY += secEstH[si] * s;
   });
 }
 
@@ -2063,35 +2135,13 @@ function renderNotesAndTable(
   fontFace: string,
   x: number,
   y: number,
-  w: number
+  w: number,
+  h: number
 ) {
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
   const borderHex = stripHexHash(theme.borderColor);
   const headerBg = stripHexHash(theme.tableHeaderBg);
-
-  const rowCount = data.rows.length;
-  const noteLines = data.notes.reduce(
-    (sum, n) => sum + n.split('\n').length + Math.floor(n.length / 44),
-    0
-  );
-  const isUltra = rowCount >= 8 || (rowCount >= 6 && noteLines >= 4);
-  const isDense = !isUltra && (rowCount >= 5 || noteLines >= 3);
-
-  const noteFs = isUltra ? 11.5 : isDense ? 13 : 15;
-  const cellFs = isUltra ? 10.5 : isDense ? 12 : 14.5;
-  const notesText = data.notes.join('\n');
-  const notesH = Math.min(
-    isUltra ? 1.05 : isDense ? 1.3 : 1.7,
-    Math.max(0.55, noteLines * (isUltra ? 0.22 : isDense ? 0.25 : 0.3) + 0.16)
-  );
-
-  slide.addText(
-    toRichTextProps(notesText, theme, {
-      fontSize: noteFs,
-      fontFace,
-      bold: true,
-    }),
-    { x: x + 0.12, y: y + 0.04, w: w - 0.24, h: notesH, margin: 0, valign: 'top' }
-  );
 
   const colCount = Math.max(data.columns.length, 1);
   const colW =
@@ -2099,12 +2149,92 @@ function renderNotesAndTable(
       ? data.colWidthsPct.map((p) => (w * p) / 100)
       : Array(colCount).fill(w / colCount);
 
+  const estimateTableHeightAtFs = (testFs: number, padVIn: number) => {
+    const hdrLines = data.columns.reduce((mx, c, ci) => {
+      const cpl = Math.max(4, Math.floor((colW[ci] * 72) / (testFs * 1.15)));
+      const ln = stripTags(c)
+        .split('\n')
+        .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / cpl)), 0);
+      return Math.max(mx, ln);
+    }, 1);
+    const bodyH = data.rows.reduce((sum, r) => {
+      const rowMax = r.cells.reduce((mx, cell, ci) => {
+        const span = r.rowSpans?.[ci] ?? 1;
+        if (span === 0) return mx;
+        const cpl = Math.max(4, Math.floor((colW[ci] * 72) / (testFs * 1.12)));
+        const ln = stripTags(cell)
+          .split('\n')
+          .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / cpl)), 0);
+        return Math.max(mx, ln);
+      }, 1);
+      return sum + rowMax * ((testFs / 72) * 1.38) + padVIn * 2;
+    }, 0);
+    return hdrLines * ((testFs / 72) * 1.38) + padVIn * 2 + bodyH;
+  };
+
+  const hasNotes = data.notes.some((n) => n.trim().length > 0);
+  const notesText = data.notes.join('\n');
+
+  // Choose the largest readable font size in [7.5, 14.5] so notes + full table fit inside h
+  let chosenFs = 14.5;
+  let chosenNoteFs = 14.5;
+  let chosenPadPt = 7;
+  let chosenNotesH = 0;
+
+  const candidates = [14.5, 13, 12, 11, 10, 9.2, 8.5, 7.8];
+  for (const cand of candidates) {
+    const padPt = cand >= 13 ? 7 : cand >= 11 ? 5 : cand >= 9.2 ? 4 : 3;
+    const nFs = Math.min(14.5, cand + 0.5);
+    const nLines = hasNotes
+      ? stripTags(notesText)
+          .split('\n')
+          .reduce(
+            (s, l) =>
+              s + Math.max(1, Math.ceil(l.length / Math.max(24, Math.floor((w * 72) / (nFs * 1.12))))),
+            0
+          )
+      : 0;
+    const nH = hasNotes ? nLines * ((nFs / 72) * 1.42) + 0.14 : 0;
+    const gap = hasNotes ? (cand >= 12 ? 0.16 : 0.1) : 0;
+    const tblH = estimateTableHeightAtFs(cand, padPt / 72);
+    chosenFs = cand;
+    chosenNoteFs = nFs;
+    chosenPadPt = padPt;
+    chosenNotesH = nH;
+    if (nH + gap + tblH <= h - 0.06) break;
+  }
+
+  if (data.fontScale && data.fontScale < 1) {
+    chosenFs = Math.max(7.5, Number((chosenFs * data.fontScale).toFixed(1)));
+    chosenNoteFs = Math.max(8, Number((chosenNoteFs * data.fontScale).toFixed(1)));
+  }
+
+  let tableY = y;
+  if (hasNotes) {
+    slide.addText(
+      toRichTextProps(notesText, theme, {
+        fontSize: chosenNoteFs,
+        fontFace,
+        bold: true,
+      }),
+      {
+        x: x + 0.08,
+        y: y + 0.02,
+        w: w - 0.16,
+        h: chosenNotesH,
+        margin: 0,
+        valign: 'top',
+      }
+    );
+    tableY = y + chosenNotesH + (chosenFs >= 12 ? 0.14 : 0.08);
+  }
+
   const rows: PptxGenJS.TableRow[] = [
     data.columns.map((c) => ({
       text: c,
       options: {
         bold: true,
-        fontSize: cellFs,
+        fontSize: chosenFs,
         fontFace,
         align: 'center',
         valign: 'middle',
@@ -2119,7 +2249,7 @@ function renderNotesAndTable(
         if (span === 0) return;
         cells.push({
           text: toRichTextProps(cell, theme, {
-            fontSize: cellFs,
+            fontSize: chosenFs,
             fontFace,
             bold: true,
             align: ci === 0 ? 'center' : 'left',
@@ -2137,11 +2267,11 @@ function renderNotesAndTable(
 
   slide.addTable(rows, {
     x,
-    y: y + notesH + (isUltra ? 0.12 : isDense ? 0.18 : 0.28),
+    y: tableY,
     w,
     colW,
     border: { pt: 1, color: borderHex },
-    margin: isUltra ? [3, 5, 3, 5] : isDense ? [5, 7, 5, 7] : [8, 10, 8, 10],
+    margin: [chosenPadPt, chosenPadPt + 2, chosenPadPt, chosenPadPt + 2],
   });
 }
 
@@ -2153,18 +2283,44 @@ function renderDoseMatrix(
   fontFace: string,
   x: number,
   y: number,
-  w: number
+  w: number,
+  h: number
 ) {
   const borderHex = stripHexHash(theme.borderColor);
   const colCount = data.columns.length;
   const colW = Array(colCount).fill(w / Math.max(colCount, 1));
+
+  const footerReserve = (data.unitLabel ? 0.4 : 0) + (data.footnote ? 0.44 : 0) + 0.22;
+  const availTableH = Math.max(1.8, h - footerReserve);
+  const estCellLines = (txt: string, colWIn: number, testFs: number) => {
+    const cpl = Math.max(5, Math.floor((colWIn * 72) / (testFs * 1.15)));
+    return txt
+      .split('\n')
+      .reduce((sum, ln) => sum + Math.max(1, Math.ceil(ln.length / cpl)), 0);
+  };
+  const baseFs = data.rows.length >= 6 ? 13.5 : 15.5;
+  const baseRowH = [
+    Math.max(0.54, ...data.columns.map((c, ci) => estCellLines(c, colW[ci], baseFs) * 0.28 + 0.24)),
+    ...data.rows.map((r) =>
+      Math.max(0.5, ...r.map((c, ci) => estCellLines(c, colW[ci], baseFs) * 0.28 + 0.22))
+    ),
+  ];
+  const natH = baseRowH.reduce((a, b) => a + b, 0);
+  const s = Math.min(
+    natH > availTableH ? Math.max(0.52, availTableH / natH) : 1,
+    data.fontScale ?? 1
+  );
+  const rowH = baseRowH.map((r) => Number((r * s).toFixed(2)));
+  const totalH = rowH.reduce((a, b) => a + b, 0);
+  const hdrFs = Math.max(9.5, Number((baseFs * s).toFixed(1)));
+  const cellFs = Math.max(9.5, Number(((baseFs + 0.5) * s).toFixed(1)));
 
   const rows: PptxGenJS.TableRow[] = [
     data.columns.map((c) => ({
       text: c,
       options: {
         bold: true,
-        fontSize: 15.5,
+        fontSize: hdrFs,
         fontFace,
         align: 'center',
         valign: 'middle',
@@ -2177,7 +2333,7 @@ function renderDoseMatrix(
         text: cell,
         options: {
           bold: true,
-          fontSize: 16,
+          fontSize: cellFs,
           fontFace,
           align: 'center' as const,
           valign: 'middle' as const,
@@ -2188,43 +2344,37 @@ function renderDoseMatrix(
     ),
   ];
 
-  const rowH =
-    data.rows.length >= 4
-      ? [0.76, ...data.rows.map(() => 0.68)]
-      : [0.92, ...data.rows.map(() => 0.78)];
-  const totalH = rowH.reduce((a, b) => a + b, 0);
-
   slide.addTable(rows, {
     x,
-    y: y + 0.24,
+    y: y + 0.16,
     w,
     colW,
     rowH,
     border: { pt: 1, color: borderHex },
-    margin: [8, 6, 8, 6],
+    margin: [Math.max(3, Math.round(8 * s)), 6, Math.max(3, Math.round(8 * s)), 6],
   });
 
-  let nextY = y + 0.24 + totalH + 0.14;
+  let nextY = y + 0.16 + totalH + 0.12;
   if (data.unitLabel) {
     slide.addText(data.unitLabel, {
       x,
       y: nextY,
       w,
       h: 0.34,
-      fontSize: 16,
+      fontSize: Math.max(11, Number((16 * s).toFixed(1))),
       fontFace,
       bold: true,
       align: 'right',
       color: stripHexHash(theme.textColor),
       margin: 0,
     });
-    nextY += 0.38;
+    nextY += 0.36;
   }
 
   if (data.footnote) {
     slide.addText(
       toRichTextProps(data.footnote, theme, {
-        fontSize: 13.5,
+        fontSize: Math.max(10, Number((13.5 * s).toFixed(1))),
         fontFace,
         bold: true,
       }),

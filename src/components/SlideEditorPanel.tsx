@@ -116,6 +116,42 @@ export const SlideEditorPanel: React.FC<SlideEditorPanelProps> = ({
             <span>次コース用スライドを複製して作成</span>
           </button>
         )}
+        <div className="field-row font-scale-box">
+          <div className="font-scale-head">
+            <label className="field-label" style={{ marginBottom: 0 }}>
+              収容・文字サイズ倍率
+            </label>
+            <span className="font-scale-val">
+              {typeof slide.fontScale === 'number'
+                ? `手動 ${Math.round(slide.fontScale * 100)}%`
+                : '自動フィット（はみ出し防止）'}
+            </span>
+          </div>
+          <div className="font-scale-controls">
+            <input
+              type="range"
+              min={55}
+              max={115}
+              step={5}
+              value={Math.round((slide.fontScale ?? 1) * 100)}
+              onChange={(e) =>
+                onChange({
+                  ...slide,
+                  fontScale: Number(e.target.value) / 100,
+                })
+              }
+            />
+            {typeof slide.fontScale === 'number' && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onChange({ ...slide, fontScale: undefined })}
+              >
+                自動に戻す
+              </button>
+            )}
+          </div>
+        </div>
         <div className="markup-hint">
           強調タグ: <code>{'{red:赤}'}</code> <code>{'{blue:青}'}</code>{' '}
           <code>{'{green:緑}'}</code> <code>{'{u:下線}'}</code>{' '}
