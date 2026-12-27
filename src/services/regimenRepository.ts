@@ -2,6 +2,21 @@ import type { RegimenDeck } from '../types/regimen';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { SAMPLE_DECK_LIBRARY } from '../data/hospitalStandards';
 import type { CombinationDrugModule } from '../utils/combinationEngine';
+import {
+  appendVersionToFolder,
+  deleteRegimenFromFolder,
+  downloadFullBackupJson,
+  isLocalFolderConnected,
+  readAllRegimensFromFolder,
+  readComboModulesFromFolder,
+  readPolicyBatchesFromFolder,
+  readVersionsFromFolder,
+  syncAllDataToConnectedFolder,
+  writeComboModulesToFolder,
+  writePolicyBatchesToFolder,
+  writeRegimenToFolder,
+  type FullBackupBundle,
+} from './localFolderStorage';
 
 export type UserRole = 'admin' | 'editor' | 'viewer';
 
@@ -241,6 +256,11 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile | nu
 
 export async function listRegimens(): Promise<RegimenRecord[]> {
   if (!isSupabaseConfigured || !supabase) {
+    if (isLocalFolderConnected()) {
+      const fromFolder = await readAllRegimensFromFolder();
+      writeLocalRecords(fromFolder);
+      return fromFolder;
+    }
     return readLocalRecords();
   }
   const { data, error } = await supabase
@@ -260,6 +280,7 @@ export async function saveRegimen(input: {
   currentVersion?: number;
   parentRegimenId?: string | null;
   parentProtocolNumber?: string | null;
+  forceOverwrite?: boolean;
 }): Promise<RegimenRecord> {
   const now = new Date().toISOString();
   const nextVersion = input.id ? (input.currentVersion ?? 1) + 1 : 1;
@@ -296,15 +317,7 @@ export async function saveRegimen(input: {
           : existing?.approvedAt ?? null,
     };
 
-    const updatedList = existing
-      ? records.map((r) => (r.id === id ? nextRecord : r))
-      : [nextRecord, ...records];
-    writeLocalRecords(updatedList);
-
-    // Record local version snapshot
-    const versions = readLocalVersions();
-    const history = versions[id] ?? [];
-    history.unshift({
+    const versionSnapshot: RegimenVersionRecord = {
       id: `ver-${Date.now()}`,
       regimenId: id,
       version: nextVersion,
@@ -312,7 +325,26 @@ export async function saveRegimen(input: {
       changeNote: input.changeNote,
       deck: structuredClone(input.deck),
       savedAt: now,
-    });
+    };
+
+    // If a shared folder is connected, write to disk FIRST (with overwrite conflict guard)
+    if (isLocalFolderConnected()) {
+      await writeRegimenToFolder(nextRecord, {
+        expectedVersion: input.id ? input.currentVersion : undefined,
+        force: input.forceOverwrite,
+      });
+      await appendVersionToFolder(id, versionSnapshot);
+    }
+
+    const updatedList = existing
+      ? records.map((r) => (r.id === id ? nextRecord : r))
+      : [nextRecord, ...records];
+    writeLocalRecords(updatedList);
+
+    // Record local version snapshot cache
+    const versions = readLocalVersions();
+    const history = versions[id] ?? [];
+    history.unshift(versionSnapshot);
     versions[id] = history.slice(0, 30);
     writeLocalVersions(versions);
 
@@ -367,6 +399,9 @@ export async function saveRegimen(input: {
 
 export async function deleteRegimen(id: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) {
+    if (isLocalFolderConnected()) {
+      await deleteRegimenFromFolder(id);
+    }
     const records = readLocalRecords().filter((r) => r.id !== id);
     writeLocalRecords(records);
     return;
@@ -379,6 +414,10 @@ export async function listRegimenVersions(
   regimenId: string
 ): Promise<RegimenVersionRecord[]> {
   if (!isSupabaseConfigured || !supabase) {
+    if (isLocalFolderConnected()) {
+      const fromFolder = await readVersionsFromFolder(regimenId);
+      if (fromFolder.length > 0) return fromFolder;
+    }
     const map = readLocalVersions();
     return map[regimenId] ?? [];
   }
@@ -421,6 +460,11 @@ function writeLocalBatches(batches: PolicyBatchRecord[]) {
 
 export async function listPolicyBatches(): Promise<PolicyBatchRecord[]> {
   if (!isSupabaseConfigured || !supabase) {
+    if (isLocalFolderConnected()) {
+      const fromFolder = await readPolicyBatchesFromFolder();
+      writeLocalBatches(fromFolder);
+      return fromFolder;
+    }
     return readLocalBatches();
   }
   const { data, error } = await supabase
@@ -469,6 +513,7 @@ export async function executeBulkPolicyRevision(input: {
       status: record.status,
       changeNote: `[一括改訂] ${input.summary}`,
       currentVersion: record.version,
+      forceOverwrite: true,
     });
   }
 
@@ -486,8 +531,14 @@ export async function executeBulkPolicyRevision(input: {
       rolledBackAt: null,
       executedAt: now,
     };
-    const prev = readLocalBatches();
-    writeLocalBatches([batch, ...prev]);
+    const prev = isLocalFolderConnected()
+      ? await readPolicyBatchesFromFolder()
+      : readLocalBatches();
+    const nextBatches = [batch, ...prev];
+    if (isLocalFolderConnected()) {
+      await writePolicyBatchesToFolder(nextBatches);
+    }
+    writeLocalBatches(nextBatches);
     return batch;
   }
 
@@ -540,15 +591,22 @@ export async function rollbackPolicyBatch(
       status: cur.status,
       changeNote: `[一括ロールバック] ${batch.summary} を v${snap.prevVersion} 相当へ復元`,
       currentVersion: cur.version,
+      forceOverwrite: true,
     });
     restoredCount += 1;
   }
 
   const now = new Date().toISOString();
   if (!isSupabaseConfigured || !supabase) {
-    const updated = readLocalBatches().map((b) =>
+    const prev = isLocalFolderConnected()
+      ? await readPolicyBatchesFromFolder()
+      : readLocalBatches();
+    const updated = prev.map((b) =>
       b.id === batch.id ? { ...b, rolledBackAt: now } : b
     );
+    if (isLocalFolderConnected()) {
+      await writePolicyBatchesToFolder(updated);
+    }
     writeLocalBatches(updated);
     return restoredCount;
   }
@@ -630,6 +688,11 @@ function mapSupabaseComboModule(row: SupabaseComboModuleRow): CombinationDrugMod
 
 export async function listCustomCombinationModules(): Promise<CombinationDrugModule[]> {
   if (!isSupabaseConfigured || !supabase) {
+    if (isLocalFolderConnected()) {
+      const fromFolder = await readComboModulesFromFolder();
+      writeLocalCustomModules(fromFolder);
+      return fromFolder;
+    }
     return readLocalCustomModules();
   }
   const { data, error } = await supabase
@@ -651,7 +714,9 @@ export async function saveCustomCombinationModule(
     `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
   if (!isSupabaseConfigured || !supabase) {
-    const list = readLocalCustomModules();
+    const list = isLocalFolderConnected()
+      ? await readComboModulesFromFolder()
+      : readLocalCustomModules();
     const id = isUpdate ? mod.id : `local-mod-${Date.now()}`;
     const saved: CombinationDrugModule = {
       ...mod,
@@ -664,6 +729,9 @@ export async function saveCustomCombinationModule(
     const next = list.some((m) => m.id === id)
       ? list.map((m) => (m.id === id ? saved : m))
       : [saved, ...list];
+    if (isLocalFolderConnected()) {
+      await writeComboModulesToFolder(next);
+    }
     writeLocalCustomModules(next);
     return saved;
   }
@@ -726,7 +794,14 @@ export async function saveCustomCombinationModule(
 
 export async function deleteCustomCombinationModule(id: string): Promise<void> {
   if (!isSupabaseConfigured || !supabase) {
-    writeLocalCustomModules(readLocalCustomModules().filter((m) => m.id !== id));
+    const list = isLocalFolderConnected()
+      ? await readComboModulesFromFolder()
+      : readLocalCustomModules();
+    const next = list.filter((m) => m.id !== id);
+    if (isLocalFolderConnected()) {
+      await writeComboModulesToFolder(next);
+    }
+    writeLocalCustomModules(next);
     return;
   }
   const { error } = await supabase
@@ -734,4 +809,98 @@ export async function deleteCustomCombinationModule(id: string): Promise<void> {
     .delete()
     .eq('id', id);
   if (error) throw new Error(error.message);
+}
+
+/* ==================== Backup & Shared-Folder Bulk Sync Helpers ==================== */
+export async function exportFullBackup(): Promise<number> {
+  const records = await listRegimens();
+  const policyBatches = await listPolicyBatches();
+  const comboModules = await listCustomCombinationModules();
+
+  const versions: Record<string, RegimenVersionRecord[]> = {};
+  if (!isSupabaseConfigured || !supabase) {
+    if (isLocalFolderConnected()) {
+      for (const r of records) {
+        const list = await readVersionsFromFolder(r.id);
+        if (list.length > 0) versions[r.id] = list;
+      }
+    } else {
+      Object.assign(versions, readLocalVersions());
+    }
+  }
+
+  const bundle: FullBackupBundle = {
+    schemaVersion: 'regimen-studio-backup-1.0',
+    exportedAt: new Date().toISOString(),
+    source: isSupabaseConfigured
+      ? 'cloud'
+      : isLocalFolderConnected()
+      ? 'local-folder'
+      : 'local-browser',
+    records,
+    versions,
+    policyBatches,
+    comboModules,
+  };
+  downloadFullBackupJson(bundle);
+  return records.length;
+}
+
+export async function importBackupIntoLocal(
+  bundle: FullBackupBundle,
+  mode: 'replace' | 'merge' = 'replace'
+): Promise<number> {
+  const current = mode === 'merge' ? await listRegimens() : [];
+  const byId = new Map<string, RegimenRecord>();
+  for (const r of current) byId.set(r.id, r);
+  for (const r of bundle.records) byId.set(r.id, r);
+  const mergedRecords = Array.from(byId.values()).sort((a, b) =>
+    (b.updatedAt || '').localeCompare(a.updatedAt || '')
+  );
+
+  const mergedVersions: Record<string, RegimenVersionRecord[]> =
+    mode === 'merge'
+      ? { ...readLocalVersions(), ...bundle.versions }
+      : { ...bundle.versions };
+  const mergedBatches =
+    mode === 'merge'
+      ? [...bundle.policyBatches, ...readLocalBatches()].slice(0, 30)
+      : bundle.policyBatches;
+  const mergedModules =
+    mode === 'merge'
+      ? [
+          ...bundle.comboModules,
+          ...readLocalCustomModules().filter(
+            (m) => !bundle.comboModules.some((b) => b.id === m.id)
+          ),
+        ]
+      : bundle.comboModules;
+
+  writeLocalRecords(mergedRecords);
+  writeLocalVersions(mergedVersions);
+  writeLocalBatches(mergedBatches);
+  writeLocalCustomModules(mergedModules);
+
+  if (isLocalFolderConnected()) {
+    await syncAllDataToConnectedFolder({
+      records: mergedRecords,
+      versions: mergedVersions,
+      policyBatches: mergedBatches,
+      comboModules: mergedModules,
+    });
+  }
+  return mergedRecords.length;
+}
+
+export async function pushLocalCacheToConnectedFolder(): Promise<number> {
+  const records = readLocalRecords();
+  const versions = readLocalVersions();
+  const policyBatches = readLocalBatches();
+  const comboModules = readLocalCustomModules();
+  return syncAllDataToConnectedFolder({
+    records,
+    versions,
+    policyBatches,
+    comboModules,
+  });
 }

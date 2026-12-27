@@ -7,6 +7,7 @@ import {
   type RegimenStatus,
   type UserProfile,
 } from '../services/regimenRepository';
+import type { LocalFolderState } from '../services/localFolderStorage';
 import { SAMPLE_DECK_LIBRARY } from '../data/hospitalStandards';
 import { IconCopy, IconEdit, IconPlus, IconTrash } from './Icons';
 
@@ -24,6 +25,14 @@ interface RegimenLibraryViewProps {
   onOpenBulkPolicy: (familyParent?: RegimenRecord | null) => void;
   onOpenCombinationWizard: (baseRec: RegimenRecord | null, tab?: 'wizard' | 'ai_diff' | 'modules') => void;
   onRefresh: () => void;
+  folderState: LocalFolderState;
+  folderBusy: boolean;
+  onConnectFolder: () => void;
+  onReconnectFolder: () => void;
+  onDisconnectFolder: () => void;
+  onPushAllToFolder: () => void;
+  onExportFullBackup: () => void;
+  onImportBackupFiles: (files: FileList | null) => void;
 }
 
 export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
@@ -40,6 +49,14 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
   onOpenBulkPolicy,
   onOpenCombinationWizard,
   onRefresh,
+  folderState,
+  folderBusy,
+  onConnectFolder,
+  onReconnectFolder,
+  onDisconnectFolder,
+  onPushAllToFolder,
+  onExportFullBackup,
+  onImportBackupFiles,
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | RegimenCategory>('all');
@@ -106,11 +123,24 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
             <p className="library-subtitle">
               {isCloud
                 ? 'Supabase（PostgreSQL + RLS）でチーム共有・バージョン管理中'
-                : 'ローカル保存モード（Vercel + Supabase 環境変数を設定すると自動でクラウド共有へ切替）'}
+                : folderState.connected
+                ? `完全オフライン・院内共有フォルダ直接保存モード（接続先: ${folderState.folderName}）`
+                : '完全オフライン・ローカルモード（下のバーから院内共有フォルダを接続するとJSONファイルへ直接保存できます）'}
             </p>
           </div>
 
           <div className="library-head-actions">
+            {isCloud && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onExportFullBackup}
+                disabled={folderBusy}
+                title="ローカル版（単一HTML）へそのまま取り込める全件バックアップJSONをダウンロード"
+              >
+                <span>ローカル移行用出力</span>
+              </button>
+            )}
             {canEdit && (
               <button
                 type="button"
@@ -173,6 +203,142 @@ export const RegimenLibraryView: React.FC<RegimenLibraryViewProps> = ({
             )}
           </div>
         </div>
+
+        {/* Local Shared Folder Direct-Sync Bar (Offline Hospital Mode) */}
+        {!isCloud && (
+          <div
+            className={`local-folder-bar ${
+              folderState.connected ? 'connected' : ''
+            }`}
+          >
+            <div className="local-folder-info">
+              <div className="local-folder-title-row">
+                <span
+                  className={`folder-status-dot ${
+                    folderState.connected ? 'on' : 'off'
+                  }`}
+                />
+                <strong>
+                  {folderState.connected
+                    ? `院内共有フォルダ接続中：${folderState.folderName}`
+                    : '院内共有フォルダ連携（外部通信ゼロ・サーバー不要）'}
+                </strong>
+                {folderState.connected && folderState.lastSyncedAt && (
+                  <span className="local-folder-sync-time">
+                    最終同期: {formatDate(folderState.lastSyncedAt)}
+                  </span>
+                )}
+              </div>
+              <p className="local-folder-desc">
+                {folderState.connected
+                  ? '保存・削除・改訂履歴・一括改訂が共有フォルダ内の JSON ファイルへ直接書き込まれます（別端末の更新を検知する上書き防止ガード有効）。'
+                  : '共有フォルダ（data フォルダまたは配布キットフォルダ）を選ぶと、全レジメンJSONを直接読み書きできます。'}
+              </p>
+            </div>
+
+            <div className="local-folder-actions">
+              {folderState.supported ? (
+                <>
+                  {!folderState.connected && folderState.lastSavedFolderName && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={onReconnectFolder}
+                      disabled={folderBusy}
+                    >
+                      前回のフォルダ（{folderState.lastSavedFolderName}）に再接続
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={
+                      folderState.connected
+                        ? 'btn btn-secondary'
+                        : 'btn btn-primary'
+                    }
+                    onClick={onConnectFolder}
+                    disabled={folderBusy}
+                  >
+                    {folderBusy
+                      ? '処理中...'
+                      : folderState.connected
+                      ? 'フォルダ変更'
+                      : '共有フォルダを選択して接続'}
+                  </button>
+                  {folderState.connected && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={onPushAllToFolder}
+                        disabled={folderBusy}
+                        title="現在一覧に表示されている全レジメンを共有フォルダへ一括書き出し"
+                      >
+                        全件をフォルダへ書出
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={onDisconnectFolder}
+                        disabled={folderBusy}
+                      >
+                        接続解除
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : (
+                <span className="local-folder-compat-note">
+                  ※このブラウザではフォルダ直接書込非対応のため、Edge / Chrome または下の読込・バックアップをご利用ください
+                </span>
+              )}
+
+              <label
+                className="btn btn-secondary"
+                title="共有フォルダ内のJSONを一括読み込み（全ブラウザ対応）"
+              >
+                <span>フォルダ読込</span>
+                <input
+                  type="file"
+                  multiple
+                  hidden
+                  {...({ webkitdirectory: '', directory: '' } as Record<
+                    string,
+                    string
+                  >)}
+                  onChange={(e) => {
+                    onImportBackupFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <label
+                className="btn btn-secondary"
+                title="バックアップJSON（regimen-studio-backup-*.json）から一括復元"
+              >
+                <span>バックアップ復元</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  onChange={(e) => {
+                    onImportBackupFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={onExportFullBackup}
+                disabled={folderBusy}
+                title="全レジメン＋履歴を1つのJSONファイルにバックアップ保存"
+              >
+                全件バックアップ保存
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* KPI summary */}
         <div className="library-kpi-grid">

@@ -17,9 +17,12 @@ import {
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   deleteRegimen,
+  exportFullBackup,
   fetchUserProfile,
+  importBackupIntoLocal,
   listRegimens,
   listRegimenVersions,
+  pushLocalCacheToConnectedFolder,
   saveRegimen,
   STATUS_META,
   type RegimenCategory,
@@ -28,6 +31,16 @@ import {
   type RegimenVersionRecord,
   type UserProfile,
 } from './services/regimenRepository';
+import {
+  connectSharedFolder,
+  disconnectSharedFolder,
+  FolderConflictError,
+  getLocalFolderState,
+  inspectSavedFolderHandle,
+  parseImportedBackupOrFolder,
+  reconnectLastSharedFolder,
+  type LocalFolderState,
+} from './services/localFolderStorage';
 import {
   getLogicalDimensions,
   SlideCanvas,
@@ -132,6 +145,12 @@ export default function App() {
   const [historyVersions, setHistoryVersions] = useState<RegimenVersionRecord[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
+  // Local Shared Folder state (File System Access API — offline hospital mode)
+  const [folderState, setFolderState] = useState<LocalFolderState>(() =>
+    getLocalFolderState()
+  );
+  const [folderBusy, setFolderBusy] = useState(false);
+
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageScale, setStageScale] = useState(0.8);
 
@@ -207,6 +226,14 @@ export default function App() {
       refreshLibrary();
     }
   }, [authReady, session, refreshLibrary]);
+
+  // Check if a previously connected shared folder handle exists in IndexedDB (local mode)
+  useEffect(() => {
+    if (isSupabaseConfigured) return;
+    inspectSavedFolderHandle().then(() => {
+      setFolderState(getLocalFolderState());
+    });
+  }, []);
 
   // Persist working draft to localStorage
   useEffect(() => {
@@ -406,14 +433,41 @@ export default function App() {
   }) => {
     setSaving(true);
     try {
-      const saved = await saveRegimen({
-        id: activeRecordId ?? undefined,
-        deck,
-        category: opts.category,
-        status: opts.status,
-        changeNote: opts.changeNote,
-        currentVersion: activeRecordId ? activeVersion : 0,
-      });
+      let saved: RegimenRecord;
+      try {
+        saved = await saveRegimen({
+          id: activeRecordId ?? undefined,
+          deck,
+          category: opts.category,
+          status: opts.status,
+          changeNote: opts.changeNote,
+          currentVersion: activeRecordId ? activeVersion : 0,
+        });
+      } catch (innerErr) {
+        if (innerErr instanceof FolderConflictError) {
+          const force = window.confirm(
+            `${innerErr.message}\n\n[OK] 現在の内容で共有フォルダへ上書き保存する\n[キャンセル] 保存を中止し、共有フォルダから最新版を再読込する`
+          );
+          if (!force) {
+            setShowSaveModal(false);
+            await refreshLibrary();
+            setFolderState(getLocalFolderState());
+            showToast('保存を中止し、共有フォルダから最新版を再読込しました');
+            return;
+          }
+          saved = await saveRegimen({
+            id: activeRecordId ?? undefined,
+            deck,
+            category: opts.category,
+            status: opts.status,
+            changeNote: opts.changeNote,
+            currentVersion: innerErr.diskVersion,
+            forceOverwrite: true,
+          });
+        } else {
+          throw innerErr;
+        }
+      }
       setActiveRecordId(saved.id);
       setActiveCategory(saved.category);
       setActiveStatus(saved.status);
@@ -421,9 +475,12 @@ export default function App() {
       setHasUnsavedChanges(false);
       setShowSaveModal(false);
       await refreshLibrary();
+      setFolderState(getLocalFolderState());
       showToast(
         isSupabaseConfigured
           ? `Supabase へ保存しました（v${saved.version}）`
+          : folderState.connected
+          ? `共有フォルダ「${folderState.folderName}」へ保存しました（v${saved.version}）`
           : `レジメン一覧へ保存しました（v${saved.version}）`
       );
     } catch (err) {
@@ -432,6 +489,122 @@ export default function App() {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Shared Folder & Backup handlers (Option 1: Offline Hospital Shared Folder)
+  const handleConnectFolder = async () => {
+    setFolderBusy(true);
+    try {
+      const res = await connectSharedFolder();
+      setFolderState(getLocalFolderState());
+      if (res.regimenCount === 0 && records.length > 0) {
+        const shouldInit = window.confirm(
+          `選択したフォルダ「${res.folderName}」にはまだレジメンJSONがありません。\n現在アプリに表示されている ${records.length} 件をこの共有フォルダへ初期書き出ししますか？`
+        );
+        if (shouldInit) {
+          const pushed = await pushLocalCacheToConnectedFolder();
+          setFolderState(getLocalFolderState());
+          await refreshLibrary();
+          showToast(`共有フォルダ「${res.folderName}」へ ${pushed} 件を書き出して接続しました`);
+          return;
+        }
+      }
+      await refreshLibrary();
+      showToast(
+        `共有フォルダ「${res.folderName}」に接続しました（${res.regimenCount}件読込）`
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      showToast(
+        `フォルダ接続エラー: ${err instanceof Error ? err.message : '失敗'}`
+      );
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const handleReconnectFolder = async () => {
+    setFolderBusy(true);
+    try {
+      const res = await reconnectLastSharedFolder();
+      setFolderState(getLocalFolderState());
+      await refreshLibrary();
+      showToast(
+        `前回の共有フォルダ「${res.folderName}」に再接続しました（${res.regimenCount}件）`
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      showToast(
+        `再接続エラー: ${err instanceof Error ? err.message : 'フォルダを選び直してください'}`
+      );
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const handleDisconnectFolder = () => {
+    disconnectSharedFolder();
+    setFolderState(getLocalFolderState());
+    showToast('共有フォルダの接続を解除しました（ブラウザ内キャッシュで継続）');
+  };
+
+  const handlePushAllToFolder = async () => {
+    setFolderBusy(true);
+    try {
+      const count = await pushLocalCacheToConnectedFolder();
+      setFolderState(getLocalFolderState());
+      await refreshLibrary();
+      showToast(`現在の一覧 ${count} 件を共有フォルダへ一括書き出ししました`);
+    } catch (err) {
+      showToast(
+        `一括書き出しエラー: ${err instanceof Error ? err.message : '失敗'}`
+      );
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const handleExportFullBackup = async () => {
+    setFolderBusy(true);
+    try {
+      const count = await exportFullBackup();
+      showToast(`全 ${count} 件のバックアップJSONをダウンロードしました`);
+    } catch (err) {
+      showToast(
+        `バックアップ出力エラー: ${err instanceof Error ? err.message : '失敗'}`
+      );
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const handleImportBackupFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setFolderBusy(true);
+    try {
+      const bundle = await parseImportedBackupOrFolder(files);
+      const mode: 'replace' | 'merge' =
+        records.length > 0 &&
+        window.confirm(
+          `${bundle.records.length} 件のレジメンを読み込みます。\n\n[OK] 既存一覧にマージ（追加・更新）する\n[キャンセル] 読み込んだデータで一覧を置き換える`
+        )
+          ? 'merge'
+          : 'replace';
+      const total = await importBackupIntoLocal(bundle, mode);
+      setFolderState(getLocalFolderState());
+      await refreshLibrary();
+      showToast(
+        folderState.connected
+          ? `${bundle.records.length} 件を取り込み、共有フォルダへ同期しました（合計 ${total} 件）`
+          : `${bundle.records.length} 件をローカル一覧へ取り込みました（合計 ${total} 件）`
+      );
+    } catch (err) {
+      showToast(
+        `読込エラー: ${err instanceof Error ? err.message : 'JSON形式を確認してください'}`
+      );
+    } finally {
+      setFolderBusy(false);
     }
   };
 
@@ -586,16 +759,32 @@ export default function App() {
             <div className="brand-title-row">
               <span className="brand-title">Regimen Slide Studio</span>
               <span
-                className={`env-pill ${isSupabaseConfigured ? 'env-cloud' : 'env-local'}`}
+                className={`env-pill ${
+                  isSupabaseConfigured
+                    ? 'env-cloud'
+                    : folderState.connected
+                    ? 'env-folder'
+                    : 'env-local'
+                }`}
+                onClick={() => {
+                  if (!isSupabaseConfigured) {
+                    setView('library');
+                  }
+                }}
+                style={!isSupabaseConfigured ? { cursor: 'pointer' } : undefined}
                 title={
                   isSupabaseConfigured
                     ? `Supabase接続中 (${profile?.email ?? session?.user.email ?? ''})`
-                    : 'オフライン／ローカル保存モード'
+                    : folderState.connected
+                    ? `院内共有フォルダ接続中: ${folderState.folderName}（クリックで管理画面へ）`
+                    : 'クリックして院内共有フォルダを接続（完全オフライン保存）'
                 }
               >
                 {isSupabaseConfigured
                   ? `Cloud · ${profile?.role ?? 'user'}`
-                  : 'Local'}
+                  : folderState.connected
+                  ? `共有フォルダ: ${folderState.folderName}`
+                  : 'ローカル（フォルダ未接続）'}
               </span>
             </div>
             <div className="brand-sub">
@@ -746,6 +935,14 @@ export default function App() {
             setComboModal({ open: true, baseRecord: baseRec, initialTab });
           }}
           onRefresh={refreshLibrary}
+          folderState={folderState}
+          folderBusy={folderBusy}
+          onConnectFolder={handleConnectFolder}
+          onReconnectFolder={handleReconnectFolder}
+          onDisconnectFolder={handleDisconnectFolder}
+          onPushAllToFolder={handlePushAllToFolder}
+          onExportFullBackup={handleExportFullBackup}
+          onImportBackupFiles={handleImportBackupFiles}
         />
       ) : (
         <div className="studio-workspace">
