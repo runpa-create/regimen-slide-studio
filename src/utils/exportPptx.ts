@@ -89,12 +89,16 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
     const protocolNo =
       slideData.protocolNumberOverride ?? metadata.protocolNumber;
 
+    const badgeW = slideData.courseBadge
+      ? Math.min(4.2, Math.max(1.6, slideData.courseBadge.length * 0.22 + 0.45))
+      : 0;
+
     // 1. Top-left protocol header + optional top-right course badge
     if (theme.showProtocolNumber) {
       slide.addText(`${theme.headerPrefix}${protocolNo}`, {
         x: 0.28,
         y: 0.14,
-        w: slideData.courseBadge ? CW - 2.3 : CW,
+        w: slideData.courseBadge ? Math.max(2.6, CW - badgeW - 0.15) : CW,
         h: 0.34,
         fontSize: 17,
         fontFace,
@@ -105,7 +109,6 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
     }
 
     if (slideData.courseBadge) {
-      const badgeW = Math.min(2.6, Math.max(1.55, slideData.courseBadge.length * 0.22 + 0.4));
       const badgeX = W - M - badgeW;
       slide.addShape('roundRect', {
         x: badgeX,
@@ -117,17 +120,18 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
         line: { color: stripHexHash(theme.protocolHeaderColor), pt: 1.75 },
       });
       slide.addText(slideData.courseBadge, {
-        x: badgeX,
+        x: badgeX + 0.04,
         y: 0.12,
-        w: badgeW,
+        w: badgeW - 0.08,
         h: 0.36,
-        fontSize: 14,
+        fontSize: 13.5,
         fontFace,
         bold: true,
         align: 'center',
         valign: 'middle',
         color: stripHexHash(theme.protocolHeaderColor),
         margin: 0,
+        fit: 'shrink',
       });
     }
 
@@ -227,7 +231,18 @@ function renderRegimenOverview(
   h: number
 ) {
   const borderHex = stripHexHash(theme.borderColor);
-  const frameH = Math.min(3.45, h * 0.56);
+  const totalDrugs = data.groups.reduce((acc, g) => acc + g.drugs.length, 0);
+  const hasManySchedRows = data.scheduleRows.length >= 3;
+  const isUltra = totalDrugs >= 5 && (Boolean(data.subNote) || hasManySchedRows);
+  const isDense = isUltra || totalDrugs >= 4 || data.groups.length >= 3 || hasManySchedRows;
+  const footerReserve = data.footerNote ? 0.48 : 0.08;
+  const subNoteReserve = data.subNote ? 0.36 : 0.14;
+  const schedRowH = isUltra ? 0.42 : isDense ? 0.48 : 0.54;
+  const schedEstH = 0.44 + data.scheduleRows.length * schedRowH;
+  const frameH = Math.min(
+    3.35,
+    Math.max(1.85, h - footerReserve - subNoteReserve - schedEstH - 0.14)
+  );
 
   // Outer frame
   slide.addShape('rect', {
@@ -239,12 +254,12 @@ function renderRegimenOverview(
     line: { color: borderHex, pt: 2 },
   });
 
-  const totalDrugs = data.groups.reduce((acc, g) => acc + g.drugs.length, 0);
-  const isDense = totalDrugs >= 6 || data.groups.length >= 3;
-  const drugFs = isDense ? 14.5 : 17;
-  const dayFs = isDense ? 15.5 : 18;
-  let curY = y + 0.12;
-  const usableH = frameH - 0.24;
+  const drugFs = isUltra ? 12.5 : isDense ? 14 : 16.5;
+  const dayFs = isUltra ? 13 : isDense ? 14.5 : 17;
+  const maxDayLen = Math.max(...data.groups.map((g) => g.dayLabel.length), 5);
+  const groupDayColW = Math.min(1.48, Math.max(1.0, maxDayLen * 0.1 + 0.36));
+  let curY = y + 0.1;
+  const usableH = frameH - 0.2;
 
   data.groups.forEach((group, gi) => {
     const groupH = (usableH * Math.max(group.drugs.length, 1)) / Math.max(totalDrugs, 1);
@@ -258,7 +273,7 @@ function renderRegimenOverview(
       });
     }
 
-    const tableW = w - 1.38;
+    const tableW = w - groupDayColW - 0.42;
     const rows: PptxGenJS.TableRow[] = [];
 
     // Compute consecutive name merge spans
@@ -366,11 +381,12 @@ function renderRegimenOverview(
       {
         x: x + tableW + 0.34,
         y: curY,
-        w: 0.96,
+        w: groupDayColW,
         h: groupH - 0.08,
         align: 'center',
         valign: 'middle',
         margin: 0,
+        fit: 'shrink',
       }
     );
 
@@ -536,6 +552,46 @@ function renderRegimenOverview(
           col += 1;
         }
       }
+    } else if (hasOralBars && data.restLabel && data.restLabel.trim()) {
+      let lastMark = -1;
+      for (let c = 0; c < dayCount; c++) {
+        if (row.marks[c] && row.marks[c].trim()) lastMark = c;
+      }
+      const rowRestStart = lastMark >= 0 && lastMark + 1 < dayCount ? lastMark + 1 : -1;
+      const rowRestSpan = rowRestStart >= 0 ? dayCount - rowRestStart : 0;
+      data.scheduleDays.forEach((_, di) => {
+        if (rowRestStart >= 0 && di >= rowRestStart) {
+          if (di === rowRestStart) {
+            cells.push({
+              text: data.restLabel ?? '',
+              options: {
+                colspan: rowRestSpan,
+                bold: true,
+                fontSize: manyDays ? 14 : 16,
+                fontFace,
+                align: 'center',
+                valign: 'middle',
+                border: b4(noLine, noLine, bottomB, noLine),
+              },
+            });
+          }
+          return;
+        }
+        const mark = row.marks[di] ?? '';
+        cells.push({
+          text: toRichTextProps(mark, theme, {
+            fontSize: mark.includes('\n') ? Math.max(11.5, schedFs - 1.5) : schedFs,
+            fontFace,
+            bold: true,
+            align: 'center',
+          }),
+          options: {
+            align: 'center',
+            valign: 'middle',
+            border: b4(noLine, noLine, bottomB, noLine),
+          },
+        });
+      });
     } else {
       data.scheduleDays.forEach((_, di) => {
         if (restStartIdx >= 0 && di >= restStartIdx) {
@@ -582,24 +638,25 @@ function renderRegimenOverview(
     y: schedY,
     w: schedW,
     colW,
-    rowH: [0.5, ...data.scheduleRows.map(() => (manyDays ? 0.62 : 0.54))],
-    margin: [4, 4, 4, 4],
+    rowH: [0.44, ...data.scheduleRows.map(() => schedRowH)],
+    margin: [3, 4, 3, 4],
   });
 
   // Footer note
   if (data.footerNote) {
     slide.addText(
       toRichTextProps(data.footerNote, theme, {
-        fontSize: isDense ? 15.5 : 18,
+        fontSize: isUltra ? 13.5 : isDense ? 15 : 17.5,
         fontFace,
         bold: true,
       }),
       {
         x,
-        y: y + h - 0.36,
+        y: y + h - 0.42,
         w,
-        h: 0.42,
+        h: 0.44,
         margin: 0,
+        fit: 'shrink',
       }
     );
   }

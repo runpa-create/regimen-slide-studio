@@ -190,7 +190,32 @@ const RegimenOverviewBody: React.FC<{
   theme: DesignTheme;
 }> = ({ slide, theme }) => {
   const totalDrugRows = slide.groups.reduce((s, g) => s + g.drugs.length, 0);
-  const isDense = totalDrugRows >= 6 || slide.groups.length >= 3;
+  const multiLineDrugs = slide.groups.reduce(
+    (s, g) =>
+      s +
+      g.drugs.filter(
+        (d) => d.name.includes('\n') || d.duration.includes('\n') || d.dose.length > 14
+      ).length,
+    0
+  );
+  const complexity =
+    totalDrugRows +
+    multiLineDrugs * 0.6 +
+    slide.groups.length +
+    (slide.subNote ? 1.5 : 0) +
+    slide.scheduleRows.length +
+    (slide.footerNote && slide.footerNote.length > 36 ? 1 : 0);
+
+  const densityClass =
+    complexity >= 10.2 || (totalDrugRows >= 5 && Boolean(slide.subNote))
+      ? 'overview-ultra'
+      : complexity >= 7.5 ||
+        totalDrugRows >= 4 ||
+        slide.groups.length >= 3 ||
+        slide.scheduleRows.length >= 3
+      ? 'overview-dense'
+      : '';
+
   const manyDays = slide.scheduleDays.length >= 5;
   const hasOralBars = slide.scheduleRows.some(
     (r) => r.oralBars && r.oralBars.length > 0
@@ -206,7 +231,7 @@ const RegimenOverviewBody: React.FC<{
     restStartIdx >= 0 ? slide.scheduleDays.length - restStartIdx : 0;
 
   return (
-    <div className={`overview-layout ${isDense ? 'overview-dense' : ''}`}>
+    <div className={`overview-layout ${densityClass}`}>
       {/* Upper framed drug specification box */}
       <div
         className="overview-frame"
@@ -386,29 +411,68 @@ const RegimenOverviewBody: React.FC<{
                       }
                       return cells;
                     })()
-                  : slide.scheduleDays.map((_, di) => {
-                      if (restStartIdx >= 0 && di >= restStartIdx) {
-                        if (ri === 0 && di === restStartIdx) {
+                  : (() => {
+                      // When another row uses oralBars, render a per-row trailing "休薬" cell on non-oral rows
+                      if (hasOralBars && slide.restLabel && slide.restLabel.trim()) {
+                        let lastMark = -1;
+                        for (let c = 0; c < slide.scheduleDays.length; c++) {
+                          if (row.marks[c] && row.marks[c].trim()) lastMark = c;
+                        }
+                        const rowRestStart =
+                          lastMark >= 0 && lastMark + 1 < slide.scheduleDays.length
+                            ? lastMark + 1
+                            : -1;
+                        const rowRestSpan =
+                          rowRestStart >= 0
+                            ? slide.scheduleDays.length - rowRestStart
+                            : 0;
+                        return slide.scheduleDays.map((_, di) => {
+                          if (rowRestStart >= 0 && di >= rowRestStart) {
+                            if (di === rowRestStart) {
+                              return (
+                                <td
+                                  key={di}
+                                  colSpan={rowRestSpan}
+                                  className="schedule-rest-cell"
+                                >
+                                  {slide.restLabel}
+                                </td>
+                              );
+                            }
+                            return null;
+                          }
+                          const mark = row.marks[di] ?? '';
                           return (
-                            <td
-                              key={di}
-                              rowSpan={slide.scheduleRows.length}
-                              colSpan={restColSpan}
-                              className="schedule-rest-cell"
-                            >
-                              {slide.restLabel}
+                            <td key={di} className="schedule-mark-cell">
+                              <RichTextView text={mark} theme={theme} />
                             </td>
                           );
-                        }
-                        return null;
+                        });
                       }
-                      const mark = row.marks[di] ?? '';
-                      return (
-                        <td key={di} className="schedule-mark-cell">
-                          <RichTextView text={mark} theme={theme} />
-                        </td>
-                      );
-                    })}
+                      return slide.scheduleDays.map((_, di) => {
+                        if (restStartIdx >= 0 && di >= restStartIdx) {
+                          if (ri === 0 && di === restStartIdx) {
+                            return (
+                              <td
+                                key={di}
+                                rowSpan={slide.scheduleRows.length}
+                                colSpan={restColSpan}
+                                className="schedule-rest-cell"
+                              >
+                                {slide.restLabel}
+                              </td>
+                            );
+                          }
+                          return null;
+                        }
+                        const mark = row.marks[di] ?? '';
+                        return (
+                          <td key={di} className="schedule-mark-cell">
+                            <RichTextView text={mark} theme={theme} />
+                          </td>
+                        );
+                      });
+                    })()}
               </tr>
             ))}
           </tbody>
