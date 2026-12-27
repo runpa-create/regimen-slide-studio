@@ -301,19 +301,21 @@ const RegimenOverviewBody: React.FC<{
               {/* Brace + dayLabel */}
               <div className="overview-day-col">
                 {group.showBrace && group.drugs.length > 1 && (
-                  <svg
-                    className="overview-brace-svg"
-                    viewBox="0 0 26 160"
-                    preserveAspectRatio="none"
-                  >
-                    <path
-                      d="M 2 4 C 14 4, 14 14, 14 28 L 14 66 C 14 76, 20 80, 24 80 C 20 80, 14 84, 14 94 L 14 132 C 14 146, 14 156, 2 156"
-                      fill="none"
-                      stroke={theme.borderColor}
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                  <div className="overview-brace-slot" aria-hidden="true">
+                    <svg
+                      className="overview-brace-svg"
+                      viewBox="0 0 26 160"
+                      preserveAspectRatio="none"
+                    >
+                      <path
+                        d="M 2 4 C 14 4, 14 14, 14 28 L 14 66 C 14 76, 20 80, 24 80 C 20 80, 14 84, 14 94 L 14 132 C 14 146, 14 156, 2 156"
+                        fill="none"
+                        stroke={theme.borderColor}
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
                 )}
                 <div className="overview-day-label">
                   <RichTextView text={group.dayLabel} theme={theme} />
