@@ -6,6 +6,19 @@ import type {
   RegimenRecord,
   RegimenVersionRecord,
 } from './regimenRepository';
+import { downloadBlob } from '../utils/compat';
+
+function readFileAsText(file: Blob): Promise<string> {
+  if (typeof file.text === 'function') {
+    return file.text();
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(reader.error ?? new Error('ファイルの読み込みに失敗しました'));
+    reader.readAsText(file);
+  });
+}
 
 /* ==================== Minimal File System Access API Types ==================== */
 interface FsPermissionDescriptor {
@@ -88,6 +101,10 @@ const IDB_KEY = 'shared-root';
 
 function openHandleDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB is unavailable'));
+      return;
+    }
     const req = indexedDB.open(IDB_NAME, 1);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -597,12 +614,10 @@ export function downloadFullBackupJson(bundle: FullBackupBundle): void {
   const blob = new Blob([JSON.stringify(bundle, null, 2)], {
     type: 'application/json',
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `regimen-studio-backup-${ymd}_${bundle.records.length}件.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(
+    blob,
+    `regimen-studio-backup-${ymd}_${bundle.records.length}件.json`
+  );
 }
 
 export async function parseImportedBackupOrFolder(
@@ -617,7 +632,7 @@ export async function parseImportedBackupOrFolder(
 
   // Single full backup file
   if (fileArr.length === 1) {
-    const parsed = JSON.parse(await fileArr[0].text());
+    const parsed = JSON.parse(await readFileAsText(fileArr[0]));
     if (
       parsed &&
       parsed.schemaVersion === 'regimen-studio-backup-1.0' &&
@@ -665,7 +680,7 @@ export async function parseImportedBackupOrFolder(
     ).replace(/\\/g, '/');
     if (file.name === '_manifest.json') continue;
     try {
-      const parsed = JSON.parse(await file.text());
+      const parsed = JSON.parse(await readFileAsText(file));
       if (file.name === 'policy_batches.json' && Array.isArray(parsed)) {
         policyBatches = parsed;
         continue;

@@ -16,4 +16,6 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - run: npm run verify:ie11:dist
       - run: npm run build:standalone
+      - run: npm run verify:ie11:standalone

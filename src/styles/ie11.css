@@ -1,0 +1,352 @@
+/* =====================================================================
+   Internet Explorer 11 Layout & Spacing Fallbacks
+   Scoped to html.is-ie11 (set in src/polyfills/ie11.ts via documentMode)
+   so modern browsers remain 100% unaffected.
+   ===================================================================== */
+
+/* ---------- 1. App Shell 3-column workspace (replaces CSS Grid) ---------- */
+html.is-ie11 .studio-shell {
+  height: 100%;
+  overflow: hidden;
+}
+
+html.is-ie11 .studio-workspace {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-direction: row;
+  flex-direction: row;
+  -ms-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.is-ie11 .slide-rail {
+  width: 206px;
+  min-width: 206px;
+  max-width: 206px;
+  -ms-flex-negative: 0;
+  flex-shrink: 0;
+  height: 100%;
+  overflow-y: auto;
+}
+
+html.is-ie11 .stage-area {
+  -ms-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+html.is-ie11 .inspector-pane {
+  width: 338px;
+  min-width: 338px;
+  max-width: 338px;
+  -ms-flex-negative: 0;
+  flex-shrink: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ---------- 2. App UI Grids -> Flexbox fallbacks ---------- */
+html.is-ie11 .inspector-tabs {
+  display: -ms-flexbox;
+  display: flex;
+}
+html.is-ie11 .inspector-tabs > button {
+  -ms-flex: 1 1 33.333%;
+  flex: 1 1 33.333%;
+}
+
+html.is-ie11 .segmented-control {
+  display: -ms-flexbox;
+  display: flex;
+}
+html.is-ie11 .segmented-control > button {
+  -ms-flex: 1 1 0%;
+  flex: 1 1 0%;
+  margin-right: 3px;
+}
+html.is-ie11 .segmented-control > button:last-child {
+  margin-right: 0;
+}
+
+html.is-ie11 .drug-edit-grid,
+html.is-ie11 .bulk-filter-grid,
+html.is-ie11 .combo-form-grid,
+html.is-ie11 .combo-extra-grid,
+html.is-ie11 .template-grid {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-wrap: wrap;
+  flex-wrap: wrap;
+  margin-left: -4px;
+  margin-right: -4px;
+}
+html.is-ie11 .drug-edit-grid > *,
+html.is-ie11 .bulk-filter-grid > *,
+html.is-ie11 .combo-form-grid > *,
+html.is-ie11 .combo-extra-grid > *,
+html.is-ie11 .template-grid > * {
+  width: 48%;
+  margin: 0 1% 8px 1%;
+  box-sizing: border-box;
+}
+
+html.is-ie11 .subcriteria-row {
+  display: -ms-flexbox;
+  display: flex;
+}
+html.is-ie11 .subcriteria-row > *:first-child {
+  width: 41%;
+  margin-right: 2%;
+}
+html.is-ie11 .subcriteria-row > *:last-child {
+  width: 57%;
+}
+
+html.is-ie11 .library-kpi-grid {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-wrap: wrap;
+  flex-wrap: wrap;
+  margin-left: -6px;
+  margin-right: -6px;
+}
+html.is-ie11 .library-kpi-grid > .kpi-card {
+  width: 23%;
+  margin: 0 1% 10px 1%;
+  box-sizing: border-box;
+}
+
+html.is-ie11 .bulk-grid {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: start;
+  align-items: flex-start;
+}
+html.is-ie11 .bulk-grid > .bulk-config-col {
+  width: 440px;
+  -ms-flex-negative: 0;
+  flex-shrink: 0;
+  margin-right: 16px;
+}
+html.is-ie11 .bulk-grid > .bulk-preview-col {
+  -ms-flex: 1 1 auto;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+html.is-ie11 .audit-kpi-strip {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-wrap: wrap;
+  flex-wrap: wrap;
+  margin-left: -5px;
+  margin-right: -5px;
+}
+html.is-ie11 .audit-kpi-strip > .audit-kpi {
+  width: 23%;
+  margin: 0 1% 8px 1%;
+  box-sizing: border-box;
+}
+
+html.is-ie11 .audit-filter-row {
+  display: -ms-flexbox;
+  display: flex;
+}
+html.is-ie11 .audit-filter-row > *:nth-child(1) {
+  -ms-flex: 1 1 auto;
+  flex: 1 1 auto;
+  margin-right: 8px;
+}
+html.is-ie11 .audit-filter-row > *:nth-child(2) {
+  width: 170px;
+  margin-right: 8px;
+}
+html.is-ie11 .audit-filter-row > *:nth-child(3) {
+  width: 170px;
+}
+
+/* ---------- 3. Slide Template Grids -> Flexbox/Table fallbacks ---------- */
+html.is-ie11 .infusion-upper {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: stretch;
+  align-items: stretch;
+}
+html.is-ie11 .infusion-upper > *:first-child {
+  width: 47%;
+  margin-right: 2%;
+}
+html.is-ie11 .infusion-upper > *:last-child {
+  width: 51%;
+}
+
+html.is-ie11 .infusion-parallel-grid {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: stretch;
+  align-items: stretch;
+}
+html.is-ie11 .infusion-parallel-grid > *:nth-child(1) {
+  width: 44%;
+}
+html.is-ie11 .infusion-parallel-grid > *:nth-child(2) {
+  width: 11%;
+}
+html.is-ie11 .infusion-parallel-grid > *:nth-child(3) {
+  width: 45%;
+}
+
+html.is-ie11 .infusion-bottom-row {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: center;
+  align-items: center;
+}
+html.is-ie11 .infusion-bottom-row > *:first-child {
+  width: 55%;
+  margin-right: 2%;
+}
+html.is-ie11 .infusion-bottom-row > *:last-child {
+  width: 43%;
+}
+
+html.is-ie11 .mainside-top-notes {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: start;
+  align-items: flex-start;
+}
+html.is-ie11 .mainside-top-notes > *:first-child {
+  width: 45%;
+  margin-right: 2%;
+}
+html.is-ie11 .mainside-top-notes > *:last-child {
+  width: 53%;
+}
+
+html.is-ie11 .mainside-grid {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: start;
+  align-items: flex-start;
+}
+html.is-ie11 .mainside-grid > *:first-child {
+  width: 35%;
+  margin-right: 2%;
+}
+html.is-ie11 .mainside-grid > *:last-child {
+  width: 63%;
+}
+
+html.is-ie11 .criteria-item {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: start;
+  align-items: flex-start;
+  margin-bottom: 6px;
+}
+html.is-ie11 .criteria-item > *:first-child {
+  width: 38px;
+  -ms-flex-negative: 0;
+  flex-shrink: 0;
+}
+html.is-ie11 .criteria-item > *:last-child {
+  -ms-flex: 1 1 auto;
+  flex: 1 1 auto;
+}
+
+html.is-ie11 .subcriteria-grid {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-wrap: wrap;
+  flex-wrap: wrap;
+}
+html.is-ie11 .subcriteria-grid > *:nth-child(3n + 1) {
+  width: 220px;
+}
+html.is-ie11 .subcriteria-grid > *:nth-child(3n + 2) {
+  width: 20px;
+}
+html.is-ie11 .subcriteria-grid > *:nth-child(3n) {
+  width: calc(100% - 240px);
+}
+
+html.is-ie11 .flowchart-top-branches {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: start;
+  align-items: flex-start;
+}
+html.is-ie11 .flowchart-top-branches > *:nth-child(1) {
+  width: 23%;
+  margin-right: 1.5%;
+}
+html.is-ie11 .flowchart-top-branches > *:nth-child(2) {
+  width: 51%;
+  margin-right: 1.5%;
+}
+html.is-ie11 .flowchart-top-branches > *:nth-child(3) {
+  width: 23%;
+}
+
+html.is-ie11 .flowchart-lower-grid {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: start;
+  align-items: flex-start;
+}
+html.is-ie11 .flowchart-lower-grid > *:first-child {
+  width: 29%;
+  margin-right: 2%;
+}
+html.is-ie11 .flowchart-lower-grid > *:last-child {
+  width: 69%;
+}
+
+html.is-ie11 .flowchart-outcomes-row {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-align: stretch;
+  align-items: stretch;
+}
+html.is-ie11 .flowchart-outcomes-row > * {
+  width: 32%;
+  margin-right: 2%;
+}
+html.is-ie11 .flowchart-outcomes-row > *:last-child {
+  margin-right: 0;
+}
+
+/* ---------- 4. Key Flex Gap Spacing Fallbacks for IE11 ---------- */
+html.is-ie11 .topbar-left > * + *,
+html.is-ie11 .topbar-right > * + *,
+html.is-ie11 .topbar-center > * + *,
+html.is-ie11 .library-head-actions > * + *,
+html.is-ie11 .modal-footer > * + *,
+html.is-ie11 .stage-toolbar > * + *,
+html.is-ie11 .library-filter-bar > * + * {
+  margin-left: 8px;
+}
+
+html.is-ie11 .btn > * + * {
+  margin-left: 5px;
+}
+
+html.is-ie11 .rail-list > * + * {
+  margin-top: 8px;
+}
+
+html.is-ie11 .inspector-scroll > * + * {
+  margin-top: 14px;
+}
+
+html.is-ie11 .overview-layout > * + *,
+html.is-ie11 .overview-frame > * + *,
+html.is-ie11 .infusion-side-col > * + *,
+html.is-ie11 .dose-matrix-layout > * + * {
+  margin-top: 10px;
+}

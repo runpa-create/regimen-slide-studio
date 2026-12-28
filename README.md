@@ -24,13 +24,16 @@
 
 ## 起動方法（ローカル完結・インストール不要）
 
-### 方法1：単体HTMLファイルをダブルクリック（一番おすすめ）
-`RegimenSlideStudio.html` を Chrome または Edge でダブルクリックするだけで、サーバー起動やインストールなしでオフライン動作します（PowerPoint `.pptx` 書き出し・JSON入出力・AIプロンプト作成・PDF印刷まで全機能対応）。
+### 方法1：単体HTMLファイルをダブルクリック（一番おすすめ・IE11対応）
+`RegimenSlideStudio.html` を Chrome / Edge / **Internet Explorer 11** でダブルクリックするだけで、サーバー起動やインストールなしでオフライン動作します（PowerPoint `.pptx` 書き出し・JSON入出力・AIプロンプト作成・PDF印刷まで全機能対応）。
 
-### 方法2：スクリプトから起動する場合
+- IE11 向け ES5 トランスパイル・ポリフィル（`core-js` / `regenerator-runtime` / `whatwg-fetch`）・`IE=edge`・MOTW（ローカルスクリプト許可）・`msSaveOrOpenBlob`（ファイル保存）・レイアウトフォールバックを同梱済みです。
+- ※ IE11 で `file://` から直接開いた場合、ブラウザ仕様上 `localStorage` が無効なため編集内容の一時保持はメモリ内となります。作業途中の保存には「JSON保存」機能、または方法2（`http://localhost` 配信）をご利用ください。
+
+### 方法2：スクリプトから起動する場合（IE11対応）
 
 ```powershell
-# ビルド済みアプリをローカルサーバーで起動
+# ビルド済みアプリをローカルサーバーで起動（IE11 ではレガシーES5バンドルが自動読込されます）
 .\start.ps1
 
 # 開発サーバー（ホットリロード）を起動する場合（依存関係をローカル NTFS に自動配置）

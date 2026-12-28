@@ -67,6 +67,12 @@ import {
   validateDeckJson,
 } from './utils/exportPptx';
 import {
+  downloadBlob,
+  safeStorageGet,
+  safeStorageSet,
+  syncIe11SlideThemeStyle,
+} from './utils/compat';
+import {
   IconArrowDown,
   IconArrowUp,
   IconChevronLeft,
@@ -90,7 +96,7 @@ type AppView = 'studio' | 'library';
 
 function loadInitialDeck(): RegimenDeck {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = safeStorageGet(STORAGE_KEY);
     if (saved) {
       const parsed = JSON.parse(saved);
       if (parsed && Array.isArray(parsed.slides) && parsed.slides.length > 0) {
@@ -243,16 +249,21 @@ export default function App() {
     });
   }, []);
 
-  // Persist working draft to localStorage
+  // Persist working draft to localStorage (with IE11 file:// fallback)
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(deck));
+      safeStorageSet(STORAGE_KEY, JSON.stringify(deck));
     } catch {
       // Ignore quota errors
     }
   }, [deck]);
 
-  // Auto-scale stage canvas cleanly
+  // Keep dynamic slide theme colors/sizes synced on browsers without CSS variables (IE11)
+  useEffect(() => {
+    syncIe11SlideThemeStyle(deck.theme);
+  }, [deck.theme]);
+
+  // Auto-scale stage canvas cleanly (with window resize fallback for IE11)
   useEffect(() => {
     const el = stageRef.current;
     if (!el || view !== 'studio') return;
@@ -265,9 +276,13 @@ export default function App() {
       setStageScale(Math.max(0.25, scale));
     };
     updateScale();
-    const ro = new ResizeObserver(updateScale);
-    ro.observe(el);
-    return () => ro.disconnect();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateScale);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateScale);
+    return () => window.removeEventListener('resize', updateScale);
   }, [logical.width, logical.height, view]);
 
   // Keyboard shortcuts (Arrow navigation + Ctrl+S save)
@@ -704,12 +719,10 @@ export default function App() {
     const blob = new Blob([JSON.stringify(deck, null, 2)], {
       type: 'application/json',
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `protocol_${deck.metadata.protocolNumber || 'deck'}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(
+      blob,
+      `protocol_${deck.metadata.protocolNumber || 'deck'}.json`
+    );
     showToast('JSONファイルを保存しました');
   };
 
