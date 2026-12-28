@@ -58,6 +58,8 @@ export interface BaseSlide {
   title: string;
   /** Optional suffix after 【title】, e.g. （FOLFIRI 療法 ①） */
   titleSuffix?: string;
+  /** Optional per-slide body scale multiplier (0.55–1.15). Undefined = auto-fit to slide height */
+  fontScale?: number;
   /** Optional high-visibility top-right badge, e.g. "1コース目", "〔day 1〕", "〔エルプラットアレルギー対策時〕" */
   courseBadge?: string;
   /** Override bracket formatting for slides without 【】 */

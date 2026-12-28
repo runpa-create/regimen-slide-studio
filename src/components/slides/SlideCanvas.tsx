@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import type {
   AdverseEventTableSlide,
   BadgeTablesSlide,
@@ -16,6 +16,12 @@ import { RichTextView } from '../RichTextView';
 import { InfusionScheduleView } from './InfusionScheduleView';
 import { FlowchartGuideView } from './FlowchartGuideView';
 
+export interface SlideFitMetrics {
+  scale: number;
+  rawOverflowPx: number;
+  autoFitted: boolean;
+}
+
 interface SlideCanvasProps {
   slide: RegimenSlide;
   metadata: DeckMetadata;
@@ -23,6 +29,7 @@ interface SlideCanvasProps {
   slideIndex: number;
   totalSlides: number;
   showGuides?: boolean;
+  onFitMetrics?: (metrics: SlideFitMetrics) => void;
 }
 
 export function getLogicalDimensions(aspectRatio: DesignTheme['aspectRatio']) {
@@ -38,10 +45,121 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
   slideIndex,
   totalSlides,
   showGuides = false,
+  onFitMetrics,
 }) => {
   const { width, height } = getLogicalDimensions(theme.aspectRatio);
   const fontMeta = getFontMeta(theme.fontFamily);
   const protocolNo = slide.protocolNumberOverride ?? metadata.protocolNumber;
+
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const onFitMetricsRef = useRef(onFitMetrics);
+  onFitMetricsRef.current = onFitMetrics;
+
+  const manualScale =
+    typeof slide.fontScale === 'number' && Number.isFinite(slide.fontScale)
+      ? Math.max(0.5, Math.min(1.15, slide.fontScale))
+      : null;
+
+  const [autoScale, setAutoScale] = useState<number>(1);
+  const effectiveScale = manualScale ?? autoScale;
+
+  // Real-DOM quadratic auto-fit: expands inner width by 1/s before scaling by s
+  // so tables/lists reflow to full width and ALWAYS fit cleanly inside 4:3 or 16:9 canvas.
+  useLayoutEffect(() => {
+    const bodyEl = bodyRef.current;
+    const innerEl = innerRef.current;
+    if (!bodyEl || !innerEl) return;
+
+    const availH = bodyEl.clientHeight;
+    const availW = bodyEl.clientWidth;
+    if (availH <= 0 || availW <= 0) return;
+
+    const measureNatural = (s: number) => {
+      innerEl.style.transform = '';
+      innerEl.style.width = s === 1 ? '100%' : `${(100 / s).toFixed(4)}%`;
+      innerEl.style.height = 'auto';
+      innerEl.style.minHeight = '0px';
+      const sh = innerEl.scrollHeight;
+      const sw = innerEl.scrollWidth;
+      return { sh, sw };
+    };
+
+    const restore = (s: number) => {
+      if (s === 1) {
+        innerEl.style.transform = '';
+        innerEl.style.width = '100%';
+        innerEl.style.height = '100%';
+        innerEl.style.minHeight = '100%';
+      } else {
+        innerEl.style.width = `${(100 / s).toFixed(4)}%`;
+        innerEl.style.height = `${(100 / s).toFixed(4)}%`;
+        innerEl.style.minHeight = `${(100 / s).toFixed(4)}%`;
+        innerEl.style.transform = `scale(${s})`;
+        innerEl.style.transformOrigin = 'top left';
+      }
+    };
+
+    const base = measureNatural(1);
+    const rawOverflowPx = Math.max(
+      0,
+      Math.round(base.sh - availH),
+      Math.round(base.sw - availW)
+    );
+
+    if (manualScale !== null) {
+      restore(manualScale);
+      setAutoScale(1);
+      onFitMetricsRef.current?.({
+        scale: manualScale,
+        rawOverflowPx,
+        autoFitted: false,
+      });
+      return;
+    }
+
+    if (base.sh <= availH + 2 && base.sw <= availW + 2) {
+      restore(1);
+      setAutoScale((prev) => (prev === 1 ? prev : 1));
+      onFitMetricsRef.current?.({
+        scale: 1,
+        rawOverflowPx: 0,
+        autoFitted: false,
+      });
+      return;
+    }
+
+    // Binary search for the largest scale in [0.42, 0.99] where reflowed content fits
+    let lo = 0.42;
+    let hi = 0.99;
+    let best = lo;
+    for (let iter = 0; iter < 7; iter++) {
+      const mid = (lo + hi) / 2;
+      const m = measureNatural(mid);
+      if (m.sh * mid <= availH - 2 && m.sw * mid <= availW - 2) {
+        best = mid;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    const rounded = Math.max(0.42, Math.floor(best * 100) / 100);
+    restore(rounded);
+    setAutoScale((prev) => (Math.abs(prev - rounded) < 0.005 ? prev : rounded));
+    onFitMetricsRef.current?.({
+      scale: rounded,
+      rawOverflowPx,
+      autoFitted: true,
+    });
+  }, [
+    slide,
+    manualScale,
+    theme.aspectRatio,
+    theme.fontFamily,
+    theme.titleSizePt,
+    theme.bodySizePt,
+    theme.showProtocolNumber,
+  ]);
 
   const formattedTitle =
     slide.hideTitleBrackets || !theme.titleBrackets
@@ -121,34 +239,50 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
       )}
 
       {/* Body content */}
-      <div className="slide-body">
-        {slide.kind === 'regimen_overview' && (
-          <RegimenOverviewBody slide={slide} theme={theme} />
-        )}
-        {slide.kind === 'infusion_schedule' && (
-          <InfusionScheduleView slide={slide} theme={theme} />
-        )}
-        {slide.kind === 'criteria_list' && (
-          <CriteriaListBody slide={slide} theme={theme} />
-        )}
-        {slide.kind === 'badge_tables' && (
-          <BadgeTablesBody slide={slide} theme={theme} />
-        )}
-        {slide.kind === 'flowchart_guide' && (
-          <FlowchartGuideView slide={slide} theme={theme} />
-        )}
-        {slide.kind === 'adverse_event_table' && (
-          <AdverseEventTableBody slide={slide} theme={theme} />
-        )}
-        {slide.kind === 'notes_and_table' && (
-          <NotesAndTableBody slide={slide} theme={theme} />
-        )}
-        {slide.kind === 'dose_matrix' && (
-          <DoseMatrixBody slide={slide} theme={theme} />
-        )}
-        {slide.kind === 'info_notice' && (
-          <InfoNoticeBody slide={slide} theme={theme} />
-        )}
+      <div className="slide-body" ref={bodyRef}>
+        <div
+          className="slide-body-fit-inner"
+          ref={innerRef}
+          style={
+            effectiveScale !== 1
+              ? {
+                  width: `${(100 / effectiveScale).toFixed(4)}%`,
+                  height: `${(100 / effectiveScale).toFixed(4)}%`,
+                  minHeight: `${(100 / effectiveScale).toFixed(4)}%`,
+                  transform: `scale(${effectiveScale})`,
+                  transformOrigin: 'top left',
+                }
+              : undefined
+          }
+        >
+          {slide.kind === 'regimen_overview' && (
+            <RegimenOverviewBody slide={slide} theme={theme} />
+          )}
+          {slide.kind === 'infusion_schedule' && (
+            <InfusionScheduleView slide={slide} theme={theme} />
+          )}
+          {slide.kind === 'criteria_list' && (
+            <CriteriaListBody slide={slide} theme={theme} />
+          )}
+          {slide.kind === 'badge_tables' && (
+            <BadgeTablesBody slide={slide} theme={theme} />
+          )}
+          {slide.kind === 'flowchart_guide' && (
+            <FlowchartGuideView slide={slide} theme={theme} />
+          )}
+          {slide.kind === 'adverse_event_table' && (
+            <AdverseEventTableBody slide={slide} theme={theme} />
+          )}
+          {slide.kind === 'notes_and_table' && (
+            <NotesAndTableBody slide={slide} theme={theme} />
+          )}
+          {slide.kind === 'dose_matrix' && (
+            <DoseMatrixBody slide={slide} theme={theme} />
+          )}
+          {slide.kind === 'info_notice' && (
+            <InfoNoticeBody slide={slide} theme={theme} />
+          )}
+        </div>
       </div>
 
       {/* Optional slide number */}
@@ -190,7 +324,32 @@ const RegimenOverviewBody: React.FC<{
   theme: DesignTheme;
 }> = ({ slide, theme }) => {
   const totalDrugRows = slide.groups.reduce((s, g) => s + g.drugs.length, 0);
-  const isDense = totalDrugRows >= 6 || slide.groups.length >= 3;
+  const multiLineDrugs = slide.groups.reduce(
+    (s, g) =>
+      s +
+      g.drugs.filter(
+        (d) => d.name.includes('\n') || d.duration.includes('\n') || d.dose.length > 14
+      ).length,
+    0
+  );
+  const complexity =
+    totalDrugRows +
+    multiLineDrugs * 0.6 +
+    slide.groups.length +
+    (slide.subNote ? 1.5 : 0) +
+    slide.scheduleRows.length +
+    (slide.footerNote && slide.footerNote.length > 36 ? 1 : 0);
+
+  const densityClass =
+    complexity >= 10.2 || (totalDrugRows >= 5 && Boolean(slide.subNote))
+      ? 'overview-ultra'
+      : complexity >= 7.5 ||
+        totalDrugRows >= 4 ||
+        slide.groups.length >= 3 ||
+        slide.scheduleRows.length >= 3
+      ? 'overview-dense'
+      : '';
+
   const manyDays = slide.scheduleDays.length >= 5;
   const hasOralBars = slide.scheduleRows.some(
     (r) => r.oralBars && r.oralBars.length > 0
@@ -206,7 +365,7 @@ const RegimenOverviewBody: React.FC<{
     restStartIdx >= 0 ? slide.scheduleDays.length - restStartIdx : 0;
 
   return (
-    <div className={`overview-layout ${isDense ? 'overview-dense' : ''}`}>
+    <div className={`overview-layout ${densityClass}`}>
       {/* Upper framed drug specification box */}
       <div
         className="overview-frame"
@@ -276,19 +435,21 @@ const RegimenOverviewBody: React.FC<{
               {/* Brace + dayLabel */}
               <div className="overview-day-col">
                 {group.showBrace && group.drugs.length > 1 && (
-                  <svg
-                    className="overview-brace-svg"
-                    viewBox="0 0 26 160"
-                    preserveAspectRatio="none"
-                  >
-                    <path
-                      d="M 2 4 C 14 4, 14 14, 14 28 L 14 66 C 14 76, 20 80, 24 80 C 20 80, 14 84, 14 94 L 14 132 C 14 146, 14 156, 2 156"
-                      fill="none"
-                      stroke={theme.borderColor}
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                  <div className="overview-brace-slot" aria-hidden="true">
+                    <svg
+                      className="overview-brace-svg"
+                      viewBox="0 0 26 160"
+                      preserveAspectRatio="none"
+                    >
+                      <path
+                        d="M 2 4 C 14 4, 14 14, 14 28 L 14 66 C 14 76, 20 80, 24 80 C 20 80, 14 84, 14 94 L 14 132 C 14 146, 14 156, 2 156"
+                        fill="none"
+                        stroke={theme.borderColor}
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
                 )}
                 <div className="overview-day-label">
                   <RichTextView text={group.dayLabel} theme={theme} />
@@ -386,29 +547,68 @@ const RegimenOverviewBody: React.FC<{
                       }
                       return cells;
                     })()
-                  : slide.scheduleDays.map((_, di) => {
-                      if (restStartIdx >= 0 && di >= restStartIdx) {
-                        if (ri === 0 && di === restStartIdx) {
+                  : (() => {
+                      // When another row uses oralBars, render a per-row trailing "休薬" cell on non-oral rows
+                      if (hasOralBars && slide.restLabel && slide.restLabel.trim()) {
+                        let lastMark = -1;
+                        for (let c = 0; c < slide.scheduleDays.length; c++) {
+                          if (row.marks[c] && row.marks[c].trim()) lastMark = c;
+                        }
+                        const rowRestStart =
+                          lastMark >= 0 && lastMark + 1 < slide.scheduleDays.length
+                            ? lastMark + 1
+                            : -1;
+                        const rowRestSpan =
+                          rowRestStart >= 0
+                            ? slide.scheduleDays.length - rowRestStart
+                            : 0;
+                        return slide.scheduleDays.map((_, di) => {
+                          if (rowRestStart >= 0 && di >= rowRestStart) {
+                            if (di === rowRestStart) {
+                              return (
+                                <td
+                                  key={di}
+                                  colSpan={rowRestSpan}
+                                  className="schedule-rest-cell"
+                                >
+                                  {slide.restLabel}
+                                </td>
+                              );
+                            }
+                            return null;
+                          }
+                          const mark = row.marks[di] ?? '';
                           return (
-                            <td
-                              key={di}
-                              rowSpan={slide.scheduleRows.length}
-                              colSpan={restColSpan}
-                              className="schedule-rest-cell"
-                            >
-                              {slide.restLabel}
+                            <td key={di} className="schedule-mark-cell">
+                              <RichTextView text={mark} theme={theme} />
                             </td>
                           );
-                        }
-                        return null;
+                        });
                       }
-                      const mark = row.marks[di] ?? '';
-                      return (
-                        <td key={di} className="schedule-mark-cell">
-                          <RichTextView text={mark} theme={theme} />
-                        </td>
-                      );
-                    })}
+                      return slide.scheduleDays.map((_, di) => {
+                        if (restStartIdx >= 0 && di >= restStartIdx) {
+                          if (ri === 0 && di === restStartIdx) {
+                            return (
+                              <td
+                                key={di}
+                                rowSpan={slide.scheduleRows.length}
+                                colSpan={restColSpan}
+                                className="schedule-rest-cell"
+                              >
+                                {slide.restLabel}
+                              </td>
+                            );
+                          }
+                          return null;
+                        }
+                        const mark = row.marks[di] ?? '';
+                        return (
+                          <td key={di} className="schedule-mark-cell">
+                            <RichTextView text={mark} theme={theme} />
+                          </td>
+                        );
+                      });
+                    })()}
               </tr>
             ))}
           </tbody>
@@ -629,8 +829,37 @@ const NotesAndTableBody: React.FC<{
   slide: NotesAndTableSlide;
   theme: DesignTheme;
 }> = ({ slide, theme }) => {
+  const rowCount = slide.rows.length;
+  const noteLines = slide.notes.reduce(
+    (sum, n) => sum + n.split('\n').length + Math.floor(n.length / 44),
+    0
+  );
+  // Count real wrapped text load across cells (catches 2-4 row irAE tables with 150-400+ chars/cell)
+  const colCount = Math.max(slide.columns.length, 1);
+  const tableLines = slide.rows.reduce((sum, r) => {
+    const rowMaxLines = r.cells.reduce((mx, cell, ci) => {
+      const wPct = slide.colWidthsPct?.[ci] ?? 100 / colCount;
+      const cpl = Math.max(6, Math.round(44 * (wPct / 100)));
+      const clean = cell.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
+      const ln = clean
+        .split('\n')
+        .reduce((s, line) => s + Math.max(1, Math.ceil(line.length / cpl)), 0);
+      return Math.max(mx, ln);
+    }, 1);
+    return sum + rowMaxLines;
+  }, 0);
+
+  const densityClass =
+    tableLines >= 22 || rowCount >= 10
+      ? 'notes-table-micro'
+      : tableLines >= 14 || rowCount >= 8 || (rowCount >= 6 && noteLines >= 4)
+      ? 'notes-table-ultra'
+      : tableLines >= 9 || rowCount >= 5 || noteLines >= 3
+      ? 'notes-table-dense'
+      : '';
+
   return (
-    <div className="notes-table-layout">
+    <div className={`notes-table-layout ${densityClass}`}>
       <div className="notes-block">
         {slide.notes.map((note, idx) => (
           <div key={idx} className="notes-line">

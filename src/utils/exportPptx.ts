@@ -90,12 +90,16 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
     const protocolNo =
       slideData.protocolNumberOverride ?? metadata.protocolNumber;
 
+    const badgeW = slideData.courseBadge
+      ? Math.min(4.2, Math.max(1.6, slideData.courseBadge.length * 0.22 + 0.45))
+      : 0;
+
     // 1. Top-left protocol header + optional top-right course badge
     if (theme.showProtocolNumber) {
       slide.addText(`${theme.headerPrefix}${protocolNo}`, {
         x: 0.28,
         y: 0.14,
-        w: slideData.courseBadge ? CW - 2.3 : CW,
+        w: slideData.courseBadge ? Math.max(2.6, CW - badgeW - 0.15) : CW,
         h: 0.34,
         fontSize: 17,
         fontFace,
@@ -106,7 +110,6 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
     }
 
     if (slideData.courseBadge) {
-      const badgeW = Math.min(2.6, Math.max(1.55, slideData.courseBadge.length * 0.22 + 0.4));
       const badgeX = W - M - badgeW;
       slide.addShape('roundRect', {
         x: badgeX,
@@ -118,17 +121,18 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
         line: { color: stripHexHash(theme.protocolHeaderColor), pt: 1.75 },
       });
       slide.addText(slideData.courseBadge, {
-        x: badgeX,
+        x: badgeX + 0.04,
         y: 0.12,
-        w: badgeW,
+        w: badgeW - 0.08,
         h: 0.36,
-        fontSize: 14,
+        fontSize: 13.5,
         fontFace,
         bold: true,
         align: 'center',
         valign: 'middle',
         color: stripHexHash(theme.protocolHeaderColor),
         margin: 0,
+        fit: 'shrink',
       });
     }
 
@@ -174,19 +178,19 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
         renderCriteriaList(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'badge_tables':
-        renderBadgeTables(slide, slideData, theme, fontFace, M, bodyY, CW);
+        renderBadgeTables(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'flowchart_guide':
         renderFlowchartGuide(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'adverse_event_table':
-        renderAdverseEventTable(slide, slideData, theme, fontFace, M, bodyY, CW);
+        renderAdverseEventTable(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'notes_and_table':
-        renderNotesAndTable(slide, slideData, theme, fontFace, M, bodyY, CW);
+        renderNotesAndTable(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'dose_matrix':
-        renderDoseMatrix(slide, slideData, theme, fontFace, M, bodyY, CW);
+        renderDoseMatrix(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
         break;
       case 'info_notice':
         renderInfoNotice(slide, slideData, theme, fontFace, M, bodyY, CW, bodyH);
@@ -235,7 +239,32 @@ function renderRegimenOverview(
   h: number
 ) {
   const borderHex = stripHexHash(theme.borderColor);
-  const frameH = Math.min(3.45, h * 0.56);
+  const totalDrugs = data.groups.reduce((acc, g) => acc + g.drugs.length, 0);
+  const hasManySchedRows = data.scheduleRows.length >= 3;
+  const isUltra = totalDrugs >= 5 && (Boolean(data.subNote) || hasManySchedRows);
+  const isDense = isUltra || totalDrugs >= 4 || data.groups.length >= 3 || hasManySchedRows;
+  const footerReserve = data.footerNote ? 0.5 : 0.08;
+  const subNoteLines = data.subNote
+    ? data.subNote
+        .split('\n')
+        .reduce((s, ln) => s + Math.max(1, Math.ceil(ln.length / 46)), 0)
+    : 0;
+  const subNoteH = data.subNote ? Math.max(0.28, subNoteLines * 0.24 + 0.08) : 0;
+  const subNoteReserve = data.subNote ? subNoteH + 0.22 : 0.18;
+  const schedRowH = isUltra ? 0.42 : isDense ? 0.48 : 0.54;
+  const schedEstH = 0.44 + data.scheduleRows.length * schedRowH;
+  const maxAvailFrameH = Math.max(
+    1.55,
+    h - footerReserve - subNoteReserve - schedEstH - 0.18
+  );
+  // Keep 1-2 drug frames balanced instead of stretching to 3.35in of empty whitespace
+  const naturalFrameH = Math.max(
+    1.55,
+    totalDrugs * (isUltra ? 0.48 : isDense ? 0.56 : 0.72) +
+      Math.max(0, data.groups.length - 1) * 0.2 +
+      0.75
+  );
+  const frameH = Math.min(3.3, maxAvailFrameH, naturalFrameH);
 
   // Outer frame
   slide.addShape('rect', {
@@ -247,12 +276,12 @@ function renderRegimenOverview(
     line: { color: borderHex, pt: 2 },
   });
 
-  const totalDrugs = data.groups.reduce((acc, g) => acc + g.drugs.length, 0);
-  const isDense = totalDrugs >= 6 || data.groups.length >= 3;
-  const drugFs = isDense ? 14.5 : 17;
-  const dayFs = isDense ? 15.5 : 18;
-  let curY = y + 0.12;
-  const usableH = frameH - 0.24;
+  const drugFs = isUltra ? 12.5 : isDense ? 14 : 16.5;
+  const dayFs = isUltra ? 13 : isDense ? 14.5 : 17;
+  const maxDayLen = Math.max(...data.groups.map((g) => g.dayLabel.length), 5);
+  const groupDayColW = Math.min(1.48, Math.max(1.0, maxDayLen * 0.1 + 0.36));
+  let curY = y + 0.1;
+  const usableH = frameH - 0.2;
 
   data.groups.forEach((group, gi) => {
     const groupH = (usableH * Math.max(group.drugs.length, 1)) / Math.max(totalDrugs, 1);
@@ -266,7 +295,7 @@ function renderRegimenOverview(
       });
     }
 
-    const tableW = w - 1.38;
+    const tableW = w - groupDayColW - 0.42;
     const rows: PptxGenJS.TableRow[] = [];
 
     // Compute consecutive name merge spans
@@ -374,11 +403,12 @@ function renderRegimenOverview(
       {
         x: x + tableW + 0.34,
         y: curY,
-        w: 0.96,
+        w: groupDayColW,
         h: groupH - 0.08,
         align: 'center',
         valign: 'middle',
         margin: 0,
+        fit: 'shrink',
       }
     );
 
@@ -390,14 +420,21 @@ function renderRegimenOverview(
   if (data.subNote) {
     slide.addText(
       toRichTextProps(data.subNote, theme, {
-        fontSize: 13.5,
+        fontSize: subNoteLines >= 2 ? 12.5 : 13.5,
         fontFace,
         bold: true,
         defaultColor: theme.accentBlue,
       }),
-      { x: x + 0.08, y: y + frameH + 0.06, w: w - 0.16, h: 0.3, margin: 0 }
+      {
+        x: x + 0.08,
+        y: y + frameH + 0.08,
+        w: w - 0.16,
+        h: subNoteH,
+        margin: 0,
+        valign: 'top',
+      }
     );
-    schedY = y + frameH + 0.4;
+    schedY = y + frameH + 0.08 + subNoteH + 0.16;
   }
 
   // Lower course schedule table (supports single-day, multi-day step-up, and oral continuous bars)
@@ -544,6 +581,46 @@ function renderRegimenOverview(
           col += 1;
         }
       }
+    } else if (hasOralBars && data.restLabel && data.restLabel.trim()) {
+      let lastMark = -1;
+      for (let c = 0; c < dayCount; c++) {
+        if (row.marks[c] && row.marks[c].trim()) lastMark = c;
+      }
+      const rowRestStart = lastMark >= 0 && lastMark + 1 < dayCount ? lastMark + 1 : -1;
+      const rowRestSpan = rowRestStart >= 0 ? dayCount - rowRestStart : 0;
+      data.scheduleDays.forEach((_, di) => {
+        if (rowRestStart >= 0 && di >= rowRestStart) {
+          if (di === rowRestStart) {
+            cells.push({
+              text: data.restLabel ?? '',
+              options: {
+                colspan: rowRestSpan,
+                bold: true,
+                fontSize: manyDays ? 14 : 16,
+                fontFace,
+                align: 'center',
+                valign: 'middle',
+                border: b4(noLine, noLine, bottomB, noLine),
+              },
+            });
+          }
+          return;
+        }
+        const mark = row.marks[di] ?? '';
+        cells.push({
+          text: toRichTextProps(mark, theme, {
+            fontSize: mark.includes('\n') ? Math.max(11.5, schedFs - 1.5) : schedFs,
+            fontFace,
+            bold: true,
+            align: 'center',
+          }),
+          options: {
+            align: 'center',
+            valign: 'middle',
+            border: b4(noLine, noLine, bottomB, noLine),
+          },
+        });
+      });
     } else {
       data.scheduleDays.forEach((_, di) => {
         if (restStartIdx >= 0 && di >= restStartIdx) {
@@ -590,24 +667,25 @@ function renderRegimenOverview(
     y: schedY,
     w: schedW,
     colW,
-    rowH: [0.5, ...data.scheduleRows.map(() => (manyDays ? 0.62 : 0.54))],
-    margin: [4, 4, 4, 4],
+    rowH: [0.44, ...data.scheduleRows.map(() => schedRowH)],
+    margin: [3, 4, 3, 4],
   });
 
   // Footer note
   if (data.footerNote) {
     slide.addText(
       toRichTextProps(data.footerNote, theme, {
-        fontSize: isDense ? 15.5 : 18,
+        fontSize: isUltra ? 13.5 : isDense ? 15 : 17.5,
         fontFace,
         bold: true,
       }),
       {
         x,
-        y: y + h - 0.36,
+        y: y + h - 0.42,
         w,
-        h: 0.42,
+        h: 0.44,
         margin: 0,
+        fit: 'shrink',
       }
     );
   }
@@ -790,82 +868,132 @@ function renderInfusionSchedule(
   }
 
   /* ---------- Standard Outpatient / Parallel Mode ---------- */
-  const topCalloutH = data.topCallout ? 0.42 : 0;
-  const topGap = data.topCallout ? 0.08 : 0;
-  const oralInstH = data.oralInstruction ? 0.44 : 0;
+  const stripInlineTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
+
+  const countWrappedLines = (text: string, charsPerLine: number) =>
+    stripInlineTags(text)
+      .split('\n')
+      .reduce((sum, ln) => sum + Math.max(1, Math.ceil(ln.length / charsPerLine)), 0);
+
+  const hasParallelStep = data.steps.some((s) => s.type === 'parallel');
+  const leftW = w * 0.47;
+  const pLeftW = w * 0.43;
+  const pRightX = x + w * 0.55;
+  const pRightW = w * 0.45;
+  const rightNotesX = x + w * 0.51;
+  const rightNotesW = w * 0.49;
+
   const baseLineH = 0.24;
-  const baseBoxPad = 0.14;
+  const baseBoxPad = 0.16;
   const baseArrowH = 0.22;
 
-  const estimateBoxH = (lines: string[], isFinal: boolean) => {
+  const topCalloutW = w * 0.49;
+  const topCalloutLines = data.topCallout
+    ? countWrappedLines(data.topCallout, 23)
+    : 0;
+  const topCalloutH = data.topCallout
+    ? Math.max(0.4, topCalloutLines * 0.23 + 0.12)
+    : 0;
+  const topGap = data.topCallout ? 0.1 : 0;
+  const oralInstH = data.oralInstruction ? 0.46 : 0;
+
+  const estimateBoxH = (lines: string[], charsPerLine: number) => {
     const wrapped = lines.reduce(
-      (sum, ln) => sum + Math.max(1, Math.ceil(ln.length / (isFinal ? 28 : 26))),
+      (sum, ln) => sum + countWrappedLines(ln, charsPerLine),
       0
     );
-    return Math.max(0.42, wrapped * baseLineH + baseBoxPad);
+    return Math.max(0.44, wrapped * baseLineH + baseBoxPad);
   };
 
   const stepNaturalHeights = data.steps.map((step, idx) => {
     const isLast = idx === data.steps.length - 1;
     if (step.type === 'single') {
-      return estimateBoxH(step.box.lines, isLast);
+      const chars = isLast && hasParallelStep ? 27 : 22;
+      return estimateBoxH(step.box.lines, chars);
     }
     const leftH =
-      step.leftBoxes.reduce((s, b) => s + estimateBoxH(b.lines, false), 0) +
+      step.leftBoxes.reduce((s, b) => s + estimateBoxH(b.lines, 20), 0) +
       Math.max(0, step.leftBoxes.length - 1) * (baseArrowH * 0.8);
     const rightH =
-      step.rightBoxes.reduce((s, b) => s + estimateBoxH(b.lines, false), 0) +
+      step.rightBoxes.reduce((s, b) => s + estimateBoxH(b.lines, 21), 0) +
       Math.max(0, step.rightBoxes.length - 1) * (baseArrowH * 0.8);
     return Math.max(leftH, rightH);
   });
 
+  // Estimate right-column natural height (oralPremed + sideNotes + sideTable + bottomRightCallout)
+  const oralPremedH = data.oralPremed
+    ? Math.max(0.48, countWrappedLines(data.oralPremed, 23) * 0.22 + 0.14)
+    : 0;
+  const sideNoteHeights = data.sideNotes.map((n) =>
+    Math.max(0.42, countWrappedLines(n.text, 23) * 0.22 + 0.16)
+  );
+  const sideTableH = data.sideTable
+    ? (data.sideTable.title ? 0.28 : 0) +
+      (data.sideTable.rows.length + 1) * 0.34 +
+      0.16
+    : 0;
+  const bottomCalloutLines = data.bottomRightCallout
+    ? countWrappedLines(data.bottomRightCallout, 22)
+    : 0;
+  const bottomCalloutNatH = data.bottomRightCallout
+    ? Math.max(0.46, bottomCalloutLines * 0.24 + 0.16)
+    : 0;
+
   const totalArrows = Math.max(0, data.steps.length - 1);
-  const naturalTotal =
+  const leftNaturalTotal =
     topCalloutH +
     topGap +
     oralInstH +
     stepNaturalHeights.reduce((a, b) => a + b, 0) +
     totalArrows * baseArrowH;
 
-  const scale = naturalTotal > h ? Math.max(0.58, (h - 0.04) / naturalTotal) : 1;
-  const fs = Math.max(9.5, Number((12 * scale).toFixed(1)));
-  const arrowH = Math.max(0.14, baseArrowH * scale);
+  const rightNaturalTotal =
+    (data.oralPremed ? oralPremedH + 0.14 : 0.2) +
+    sideNoteHeights.reduce((a, b) => a + b + 0.14, 0) +
+    sideTableH +
+    (data.bottomRightCallout ? bottomCalloutNatH + 0.16 : 0);
 
-  const leftW = w * 0.46;
-  const pLeftW = w * 0.43;
-  const pRightX = x + w * 0.55;
-  const pRightW = w * 0.45;
-  const rightNotesX = x + w * 0.54;
-  const rightNotesW = w * 0.46;
+  const naturalTotal = Math.max(leftNaturalTotal, rightNaturalTotal);
+  const scale = naturalTotal > h ? Math.max(0.58, (h - 0.06) / naturalTotal) : 1;
+  const fs = Math.max(9.5, Number((11.5 * scale).toFixed(1)));
+  const arrowH = Math.max(0.14, baseArrowH * scale);
 
   let curY = y;
 
-  // Top callout
+  // Top callout (stays cleanly within left column width so it never touches right column)
   if (data.topCallout) {
-    const cH = Math.max(0.32, topCalloutH * scale);
+    const cH = Math.max(0.36, topCalloutH * scale);
     slide.addShape('rect', {
       x,
       y: curY,
-      w: w * 0.52,
+      w: topCalloutW,
       h: cH,
       fill: { color: calloutHex },
       line: { type: 'none' },
     });
     slide.addText(
       toRichTextProps(data.topCallout, theme, {
-        fontSize: Math.max(10.5, fs + 0.5),
+        fontSize: Math.max(10, fs + 0.3),
         fontFace,
         bold: true,
       }),
-      { x: x + 0.08, y: curY + 0.02, w: w * 0.52 - 0.16, h: cH - 0.04, margin: 0, valign: 'middle' }
+      {
+        x: x + 0.08,
+        y: curY + 0.02,
+        w: topCalloutW - 0.16,
+        h: cH - 0.04,
+        margin: 0,
+        valign: 'middle',
+      }
     );
     curY += cH + topGap * scale;
   }
 
   // Right-side column: oralPremed + sideNotes + optional BSA sideTable
-  let noteY = y + 0.06;
+  let noteY = y;
   if (data.oralPremed) {
-    const opH = 0.52 * scale;
+    const opH = oralPremedH * scale;
     slide.addShape('rect', {
       x: rightNotesX,
       y: noteY,
@@ -880,14 +1008,21 @@ function renderInfusionSchedule(
         fontFace,
         bold: true,
       }),
-      { x: rightNotesX + 0.08, y: noteY + 0.03, w: rightNotesW - 0.16, h: opH - 0.06, margin: 0, valign: 'middle' }
+      {
+        x: rightNotesX + 0.08,
+        y: noteY + 0.03,
+        w: rightNotesW - 0.16,
+        h: opH - 0.06,
+        margin: 0,
+        valign: 'middle',
+      }
     );
     noteY += opH + 0.14 * scale;
   } else {
-    noteY = y + 0.48 * scale;
+    noteY = y + 0.2 * scale;
   }
 
-  data.sideNotes.forEach((note) => {
+  data.sideNotes.forEach((note, ni) => {
     const isCyan = note.tone === 'cyan';
     const isAlert = note.tone === 'alert';
     const toneColor =
@@ -896,7 +1031,7 @@ function renderInfusionSchedule(
         : note.tone === 'red' || isAlert
         ? theme.accentRed
         : theme.textColor;
-    const nh = (note.text.includes('\n') ? 0.64 : 0.54) * scale;
+    const nh = sideNoteHeights[ni] * scale;
     if (isCyan || isAlert) {
       slide.addShape('rect', {
         x: rightNotesX,
@@ -923,7 +1058,7 @@ function renderInfusionSchedule(
         valign: isCyan || isAlert ? 'middle' : 'top',
       }
     );
-    noteY += nh + 0.16 * scale;
+    noteY += nh + 0.14 * scale;
   });
 
   if (data.sideTable) {
@@ -976,46 +1111,27 @@ function renderInfusionSchedule(
       border: { pt: 0.9, color: borderHex },
       margin: [3, 4, 3, 4],
     });
+    noteY += (data.sideTable.rows.length + 1) * 0.34 + 0.14;
   }
 
   // Render every Rp step in exact order with arrows between EVERY Rp
+  let finalStepY = curY;
+  let finalStepH = 0;
+
   data.steps.forEach((step, idx) => {
     const isLast = idx === data.steps.length - 1;
     const stepH = stepNaturalHeights[idx] * scale;
 
     if (step.type === 'single') {
-      const attachBottom = isLast && Boolean(data.bottomRightCallout);
-      const boxW = attachBottom ? w * 0.55 : leftW;
+      // Only widen the final box (e.g. 46h pump) when there is a parallel step AND it sits clearly below right-side notes
+      const canWidenFinal =
+        isLast && hasParallelStep && curY >= noteY - 0.04;
+      const boxW = canWidenFinal ? w * 0.54 : leftW;
 
       drawRpBox(x, curY, boxW, stepH, step.box, fs);
-
-      if (attachBottom && data.bottomRightCallout) {
-        const cX = x + boxW + 0.18;
-        const cW = w - boxW - 0.18;
-        const cH = Math.min(stepH, 0.72 * scale);
-        slide.addShape('rect', {
-          x: cX,
-          y: curY + (stepH - cH) / 2,
-          w: cW,
-          h: cH,
-          fill: { color: calloutHex },
-          line: { type: 'none' },
-        });
-        slide.addText(
-          toRichTextProps(data.bottomRightCallout, theme, {
-            fontSize: Math.max(10.5, fs + 0.5),
-            fontFace,
-            bold: true,
-          }),
-          {
-            x: cX + 0.1,
-            y: curY + (stepH - cH) / 2 + 0.03,
-            w: cW - 0.2,
-            h: cH - 0.06,
-            margin: 0,
-            valign: 'middle',
-          }
-        );
+      if (isLast) {
+        finalStepY = curY;
+        finalStepH = stepH;
       }
 
       curY += stepH;
@@ -1062,12 +1178,12 @@ function renderInfusionSchedule(
         });
         lY += subArrowH;
       }
-      const bH = estimateBoxH(box.lines, false) * scale;
+      const bH = estimateBoxH(box.lines, 20) * scale;
       drawRpBox(x, lY, pLeftW, bH, box, fs);
       lY += bH;
     });
 
-    const firstLeftH = estimateBoxH(step.leftBoxes[0]?.lines ?? [''], false) * scale;
+    const firstLeftH = estimateBoxH(step.leftBoxes[0]?.lines ?? [''], 20) * scale;
     slide.addText(step.connectorLabel ?? '並列', {
       x: x + pLeftW + 0.04,
       y: curY + firstLeftH * 0.1,
@@ -1100,7 +1216,7 @@ function renderInfusionSchedule(
         });
         rY += subArrowH;
       }
-      const bH = estimateBoxH(box.lines, false) * scale;
+      const bH = estimateBoxH(box.lines, 21) * scale;
       drawRpBox(pRightX, rY, pRightW, bH, box, fs);
       lastRightMidY = rY + bH / 2;
       rY += bH;
@@ -1127,8 +1243,51 @@ function renderInfusionSchedule(
       });
     }
 
+    if (isLast) {
+      finalStepY = curY;
+      finalStepH = Math.max(lY, rY) - curY;
+    }
+    noteY = Math.max(noteY, rY + 0.14 * scale);
     curY = nextY;
   });
+
+  // Bottom-right flush callout: ALWAYS placed below right-column sideNotes so it NEVER overlaps them!
+  if (data.bottomRightCallout) {
+    const canWidenFinal =
+      hasParallelStep && finalStepY >= noteY - 0.04;
+    const cX = canWidenFinal ? x + w * 0.54 + 0.16 : rightNotesX;
+    const cW = canWidenFinal ? w - w * 0.54 - 0.16 : rightNotesW;
+    const cH = Math.max(0.46, bottomCalloutNatH * scale);
+    const alignedWithFinal =
+      finalStepH > 0 ? finalStepY + Math.max(0, (finalStepH - cH) / 2) : noteY;
+    const cY = Math.min(
+      y + h - cH - 0.02,
+      Math.max(noteY + 0.06, alignedWithFinal)
+    );
+    slide.addShape('rect', {
+      x: cX,
+      y: cY,
+      w: cW,
+      h: cH,
+      fill: { color: calloutHex },
+      line: { type: 'none' },
+    });
+    slide.addText(
+      toRichTextProps(data.bottomRightCallout, theme, {
+        fontSize: Math.max(10, fs + 0.3),
+        fontFace,
+        bold: true,
+      }),
+      {
+        x: cX + 0.08,
+        y: cY + 0.03,
+        w: cW - 0.16,
+        h: cH - 0.06,
+        margin: 0,
+        valign: 'middle',
+      }
+    );
+  }
 
   if (data.oralInstruction) {
     slide.addShape('rect', {
@@ -1162,17 +1321,37 @@ function renderCriteriaList(
   x: number,
   y: number,
   w: number,
-  _h: number
+  h: number
 ) {
   let curY = y;
-  const fs = data.compact ? 12.5 : 13.8;
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
+  const baseFs = data.compact ? 12.5 : 13.8;
+  const cpl = data.compact ? 48 : 42;
+  const introH = data.intro ? 0.42 : 0;
+  const totalLines = data.items.reduce((sum, it) => {
+    const tLines = stripTags(it.text)
+      .split('\n')
+      .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / cpl)), 0);
+    const subLines = (it.subCriteria?.length ?? 0) * 0.92;
+    return sum + tLines + subLines + 0.18;
+  }, 0);
+  const estH = introH + totalLines * (baseFs / 72) * 1.55;
+  const autoScale = estH > h ? Math.max(0.62, (h - 0.08) / estH) : 1;
+  const userScale = data.fontScale ?? 1;
+  const finalScale = Math.min(autoScale, userScale);
+  const fs = Math.max(8.5, Number((baseFs * finalScale).toFixed(1)));
 
   if (data.intro) {
     slide.addText(
-      toRichTextProps(data.intro, theme, { fontSize: 14.5, fontFace, bold: true }),
-      { x: x + 0.1, y: curY, w: w - 0.2, h: 0.36, margin: 0 }
+      toRichTextProps(data.intro, theme, {
+        fontSize: Math.max(10, Number((14.5 * finalScale).toFixed(1))),
+        fontFace,
+        bold: true,
+      }),
+      { x: x + 0.1, y: curY, w: w - 0.2, h: 0.36 * finalScale, margin: 0 }
     );
-    curY += 0.42;
+    curY += 0.42 * finalScale;
   }
 
   const rows: PptxGenJS.TableRow[] = [];
@@ -1245,37 +1424,69 @@ function renderBadgeTables(
   fontFace: string,
   x: number,
   y: number,
-  w: number
+  w: number,
+  h: number
 ) {
-  let curY = y + 0.06;
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
   const borderHex = stripHexHash(theme.borderColor);
   const headerBg = stripHexHash(theme.tableHeaderBg);
   const badgeHex = stripHexHash(theme.badgeBorderColor);
 
-  data.sections.forEach((sec) => {
-    // Blue-bordered badge
+  const secNatHeights = data.sections.map((sec) => {
+    const colPcts = sec.colWidthsPct ?? [40, 60];
+    const rowsH = sec.rows.reduce((sum, r) => {
+      const mx = r.reduce((m, cell, ci) => {
+        const pct = colPcts[ci] ?? 50;
+        const cpl = Math.max(8, Math.round(44 * (pct / 100)));
+        const ln = stripTags(cell)
+          .split('\n')
+          .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / cpl)), 0);
+        return Math.max(m, ln);
+      }, 1);
+      return sum + mx * 0.28 + 0.18;
+    }, 0);
+    return 0.54 + 0.42 + rowsH + 0.24;
+  });
+  const natTotal = secNatHeights.reduce((a, b) => a + b, 0);
+  const autoScale = natTotal > h ? Math.max(0.55, (h - 0.06) / natTotal) : 1;
+  const s = Math.min(autoScale, data.fontScale ?? 1);
+  const cellFs = Math.max(8.5, Number((14.5 * s).toFixed(1)));
+  const badgeFs = Math.max(10.5, Number((17.5 * s).toFixed(1)));
+  const badgeH = Math.max(0.3, 0.46 * s);
+  const padV = Math.max(2, Math.round(6 * s));
+
+  let curY = y + 0.04;
+
+  data.sections.forEach((sec, si) => {
+    // Blue-bordered badge (auto-widened so longer labels never wrap outside the border)
+    const badgeW = Math.min(
+      w * 0.65,
+      Math.max(1.85, sec.badgeLabel.length * (0.27 * s) + 0.48)
+    );
     slide.addShape('rect', {
       x,
       y: curY,
-      w: 2.05,
-      h: 0.46,
+      w: badgeW,
+      h: badgeH,
       fill: { color: 'FFFFFF' },
-      line: { color: badgeHex, pt: 2.25 },
+      line: { color: badgeHex, pt: 2 },
     });
     slide.addText(sec.badgeLabel, {
-      x,
+      x: x + 0.08,
       y: curY,
-      w: 2.05,
-      h: 0.46,
-      fontSize: 18,
+      w: badgeW - 0.16,
+      h: badgeH,
+      fontSize: badgeFs,
       fontFace,
       bold: true,
       align: 'center',
       valign: 'middle',
       color: stripHexHash(theme.badgeTextColor),
       margin: 0,
+      fit: 'shrink',
     });
-    curY += 0.56;
+    curY += badgeH + 0.08 * s;
 
     const colPcts = sec.colWidthsPct ?? [40, 60];
     const colW = colPcts.map((p) => (w * p) / 100);
@@ -1285,7 +1496,7 @@ function renderBadgeTables(
         text: c,
         options: {
           bold: true,
-          fontSize: 14.5,
+          fontSize: cellFs,
           fontFace,
           align: 'center',
           valign: 'middle',
@@ -1296,7 +1507,7 @@ function renderBadgeTables(
       ...sec.rows.map((r) =>
         r.map((cell, ci) => ({
           text: toRichTextProps(cell, theme, {
-            fontSize: 14.5,
+            fontSize: cellFs,
             fontFace,
             bold: true,
             align: ci === 0 ? 'center' : 'left',
@@ -1315,10 +1526,10 @@ function renderBadgeTables(
       w,
       colW,
       border: { pt: 1, color: borderHex },
-      margin: [6, 8, 6, 8],
+      margin: [padV, 8, padV, 8],
     });
 
-    curY += 0.48 + sec.rows.length * 0.56 + 0.3;
+    curY += (secNatHeights[si] - 0.54) * s;
   });
 }
 
@@ -1797,17 +2008,50 @@ function renderAdverseEventTable(
   fontFace: string,
   x: number,
   y: number,
-  w: number
+  w: number,
+  h: number
 ) {
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
   const borderHex = stripHexHash(theme.borderColor);
   const headerBg = stripHexHash(theme.tableHeaderBg);
-  const fs = data.dense ? 10.5 : 15;
-  const headerFs = data.dense ? 12 : 14.5;
+  const baseFs = data.dense ? 10.5 : 14;
+  const baseHeaderFs = data.dense ? 12 : 14.5;
 
-  // Determine max column count (if any section uses 3 cols, align nicely per table)
+  // Estimate natural height across all stacked sections using real wrapped lines
+  const secEstH = data.sections.map((sec) => {
+    const hasSub = Boolean(sec.hasSubConditionCol);
+    const widthsPct = sec.colWidthsPct ?? (hasSub ? [22, 22, 56] : [28, 72]);
+    const cplBase = Math.round((w * 72) / (baseFs * 1.15));
+    const rowsH = sec.rows.reduce((sum, r) => {
+      const l1 = stripTags(r.gradeOrCondition)
+        .split('\n')
+        .reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(6, Math.round(cplBase * widthsPct[0] / 100)))), 0);
+      const l2 = hasSub
+        ? stripTags(r.subCondition ?? '')
+            .split('\n')
+            .reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(6, Math.round(cplBase * widthsPct[1] / 100)))), 0)
+        : 0;
+      const la = stripTags(r.action)
+        .split('\n')
+        .reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(10, Math.round(cplBase * widthsPct[widthsPct.length - 1] / 100)))), 0);
+      const maxL = Math.max(1, l1, l2, la);
+      return sum + maxL * ((baseFs / 72) * 1.42) + (data.dense ? 0.14 : 0.22);
+    }, 0);
+    return 0.34 + rowsH + 0.1;
+  });
+
+  const natTotal = secEstH.reduce((a, b) => a + b, 0);
+  const autoScale = natTotal > h ? Math.max(0.55, (h - 0.06) / natTotal) : 1;
+  const s = Math.min(autoScale, data.fontScale ?? 1);
+  const fs = Math.max(7.5, Number((baseFs * s).toFixed(1)));
+  const headerFs = Math.max(8.5, Number((baseHeaderFs * s).toFixed(1)));
+  const padV = Math.max(2, Math.round((data.dense ? 4 : 8) * s));
+  const padH = Math.max(4, Math.round((data.dense ? 6 : 10) * s));
+
   let curY = y;
 
-  data.sections.forEach((sec) => {
+  data.sections.forEach((sec, si) => {
     const hasSub = Boolean(sec.hasSubConditionCol);
     const totalCols = hasSub ? 3 : 2;
     const widthsPct = sec.colWidthsPct ?? (hasSub ? [22, 22, 56] : [28, 72]);
@@ -1884,18 +2128,10 @@ function renderAdverseEventTable(
       w,
       colW,
       border: { pt: 1, color: borderHex },
-      margin: data.dense ? [4, 6, 4, 6] : [8, 10, 8, 10],
+      margin: [padV, padH, padV, padH],
     });
 
-    // Estimate section height for stacked tables (Slide 7)
-    const estimatedLines = sec.rows.reduce((sum, r) => {
-      const aLines = Math.max(
-        r.action.split('\n').length,
-        Math.ceil(r.action.length / 36)
-      );
-      return sum + Math.max(1.5, aLines * 0.72);
-    }, 0);
-    curY += 0.34 + estimatedLines * (data.dense ? 0.25 : 0.4);
+    curY += secEstH[si] * s;
   });
 }
 
@@ -1907,29 +2143,106 @@ function renderNotesAndTable(
   fontFace: string,
   x: number,
   y: number,
-  w: number
+  w: number,
+  h: number
 ) {
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
   const borderHex = stripHexHash(theme.borderColor);
   const headerBg = stripHexHash(theme.tableHeaderBg);
 
-  slide.addText(
-    toRichTextProps(data.notes.join('\n\n'), theme, {
-      fontSize: 15,
-      fontFace,
-      bold: true,
-    }),
-    { x: x + 0.14, y: y + 0.08, w: w - 0.28, h: 1.9, margin: 0, valign: 'top' }
-  );
+  const colCount = Math.max(data.columns.length, 1);
+  const colW =
+    data.colWidthsPct && data.colWidthsPct.length === colCount
+      ? data.colWidthsPct.map((p) => (w * p) / 100)
+      : Array(colCount).fill(w / colCount);
 
-  const colPcts = data.colWidthsPct ?? [16, 36, 48];
-  const colW = colPcts.map((p) => (w * p) / 100);
+  const estimateTableHeightAtFs = (testFs: number, padVIn: number) => {
+    const hdrLines = data.columns.reduce((mx, c, ci) => {
+      const cpl = Math.max(4, Math.floor((colW[ci] * 72) / (testFs * 1.15)));
+      const ln = stripTags(c)
+        .split('\n')
+        .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / cpl)), 0);
+      return Math.max(mx, ln);
+    }, 1);
+    const bodyH = data.rows.reduce((sum, r) => {
+      const rowMax = r.cells.reduce((mx, cell, ci) => {
+        const span = r.rowSpans?.[ci] ?? 1;
+        if (span === 0) return mx;
+        const cpl = Math.max(4, Math.floor((colW[ci] * 72) / (testFs * 1.12)));
+        const ln = stripTags(cell)
+          .split('\n')
+          .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / cpl)), 0);
+        return Math.max(mx, ln);
+      }, 1);
+      return sum + rowMax * ((testFs / 72) * 1.38) + padVIn * 2;
+    }, 0);
+    return hdrLines * ((testFs / 72) * 1.38) + padVIn * 2 + bodyH;
+  };
+
+  const hasNotes = data.notes.some((n) => n.trim().length > 0);
+  const notesText = data.notes.join('\n');
+
+  // Choose the largest readable font size in [7.5, 14.5] so notes + full table fit inside h
+  let chosenFs = 14.5;
+  let chosenNoteFs = 14.5;
+  let chosenPadPt = 7;
+  let chosenNotesH = 0;
+
+  const candidates = [14.5, 13, 12, 11, 10, 9.2, 8.5, 7.8];
+  for (const cand of candidates) {
+    const padPt = cand >= 13 ? 7 : cand >= 11 ? 5 : cand >= 9.2 ? 4 : 3;
+    const nFs = Math.min(14.5, cand + 0.5);
+    const nLines = hasNotes
+      ? stripTags(notesText)
+          .split('\n')
+          .reduce(
+            (s, l) =>
+              s + Math.max(1, Math.ceil(l.length / Math.max(24, Math.floor((w * 72) / (nFs * 1.12))))),
+            0
+          )
+      : 0;
+    const nH = hasNotes ? nLines * ((nFs / 72) * 1.42) + 0.14 : 0;
+    const gap = hasNotes ? (cand >= 12 ? 0.16 : 0.1) : 0;
+    const tblH = estimateTableHeightAtFs(cand, padPt / 72);
+    chosenFs = cand;
+    chosenNoteFs = nFs;
+    chosenPadPt = padPt;
+    chosenNotesH = nH;
+    if (nH + gap + tblH <= h - 0.06) break;
+  }
+
+  if (data.fontScale && data.fontScale < 1) {
+    chosenFs = Math.max(7.5, Number((chosenFs * data.fontScale).toFixed(1)));
+    chosenNoteFs = Math.max(8, Number((chosenNoteFs * data.fontScale).toFixed(1)));
+  }
+
+  let tableY = y;
+  if (hasNotes) {
+    slide.addText(
+      toRichTextProps(notesText, theme, {
+        fontSize: chosenNoteFs,
+        fontFace,
+        bold: true,
+      }),
+      {
+        x: x + 0.08,
+        y: y + 0.02,
+        w: w - 0.16,
+        h: chosenNotesH,
+        margin: 0,
+        valign: 'top',
+      }
+    );
+    tableY = y + chosenNotesH + (chosenFs >= 12 ? 0.14 : 0.08);
+  }
 
   const rows: PptxGenJS.TableRow[] = [
     data.columns.map((c) => ({
       text: c,
       options: {
         bold: true,
-        fontSize: 14.5,
+        fontSize: chosenFs,
         fontFace,
         align: 'center',
         valign: 'middle',
@@ -1944,7 +2257,7 @@ function renderNotesAndTable(
         if (span === 0) return;
         cells.push({
           text: toRichTextProps(cell, theme, {
-            fontSize: 14.5,
+            fontSize: chosenFs,
             fontFace,
             bold: true,
             align: ci === 0 ? 'center' : 'left',
@@ -1962,11 +2275,11 @@ function renderNotesAndTable(
 
   slide.addTable(rows, {
     x,
-    y: y + 2.2,
+    y: tableY,
     w,
     colW,
     border: { pt: 1, color: borderHex },
-    margin: [8, 10, 8, 10],
+    margin: [chosenPadPt, chosenPadPt + 2, chosenPadPt, chosenPadPt + 2],
   });
 }
 
@@ -1978,18 +2291,44 @@ function renderDoseMatrix(
   fontFace: string,
   x: number,
   y: number,
-  w: number
+  w: number,
+  h: number
 ) {
   const borderHex = stripHexHash(theme.borderColor);
   const colCount = data.columns.length;
   const colW = Array(colCount).fill(w / Math.max(colCount, 1));
+
+  const footerReserve = (data.unitLabel ? 0.4 : 0) + (data.footnote ? 0.44 : 0) + 0.22;
+  const availTableH = Math.max(1.8, h - footerReserve);
+  const estCellLines = (txt: string, colWIn: number, testFs: number) => {
+    const cpl = Math.max(5, Math.floor((colWIn * 72) / (testFs * 1.15)));
+    return txt
+      .split('\n')
+      .reduce((sum, ln) => sum + Math.max(1, Math.ceil(ln.length / cpl)), 0);
+  };
+  const baseFs = data.rows.length >= 6 ? 13.5 : 15.5;
+  const baseRowH = [
+    Math.max(0.54, ...data.columns.map((c, ci) => estCellLines(c, colW[ci], baseFs) * 0.28 + 0.24)),
+    ...data.rows.map((r) =>
+      Math.max(0.5, ...r.map((c, ci) => estCellLines(c, colW[ci], baseFs) * 0.28 + 0.22))
+    ),
+  ];
+  const natH = baseRowH.reduce((a, b) => a + b, 0);
+  const s = Math.min(
+    natH > availTableH ? Math.max(0.52, availTableH / natH) : 1,
+    data.fontScale ?? 1
+  );
+  const rowH = baseRowH.map((r) => Number((r * s).toFixed(2)));
+  const totalH = rowH.reduce((a, b) => a + b, 0);
+  const hdrFs = Math.max(9.5, Number((baseFs * s).toFixed(1)));
+  const cellFs = Math.max(9.5, Number(((baseFs + 0.5) * s).toFixed(1)));
 
   const rows: PptxGenJS.TableRow[] = [
     data.columns.map((c) => ({
       text: c,
       options: {
         bold: true,
-        fontSize: 15.5,
+        fontSize: hdrFs,
         fontFace,
         align: 'center',
         valign: 'middle',
@@ -2002,7 +2341,7 @@ function renderDoseMatrix(
         text: cell,
         options: {
           bold: true,
-          fontSize: 16,
+          fontSize: cellFs,
           fontFace,
           align: 'center' as const,
           valign: 'middle' as const,
@@ -2013,32 +2352,49 @@ function renderDoseMatrix(
     ),
   ];
 
-  const rowH = [0.92, ...data.rows.map(() => 0.78)];
-  const totalH = rowH.reduce((a, b) => a + b, 0);
-
   slide.addTable(rows, {
     x,
-    y: y + 0.3,
+    y: y + 0.16,
     w,
     colW,
     rowH,
     border: { pt: 1, color: borderHex },
-    margin: [8, 6, 8, 6],
+    margin: [Math.max(3, Math.round(8 * s)), 6, Math.max(3, Math.round(8 * s)), 6],
   });
 
+  let nextY = y + 0.16 + totalH + 0.12;
   if (data.unitLabel) {
     slide.addText(data.unitLabel, {
       x,
-      y: y + 0.3 + totalH + 0.16,
+      y: nextY,
       w,
-      h: 0.36,
-      fontSize: 16,
+      h: 0.34,
+      fontSize: Math.max(11, Number((16 * s).toFixed(1))),
       fontFace,
       bold: true,
       align: 'right',
       color: stripHexHash(theme.textColor),
       margin: 0,
     });
+    nextY += 0.36;
+  }
+
+  if (data.footnote) {
+    slide.addText(
+      toRichTextProps(data.footnote, theme, {
+        fontSize: Math.max(10, Number((13.5 * s).toFixed(1))),
+        fontFace,
+        bold: true,
+      }),
+      {
+        x,
+        y: nextY,
+        w,
+        h: 0.42,
+        margin: 0,
+        valign: 'top',
+      }
+    );
   }
 }
 
@@ -2057,19 +2413,41 @@ function renderInfoNotice(
   const headerBgHex = stripHexHash(theme.tableHeaderBg);
   const protoHex = stripHexHash(theme.protocolHeaderColor);
 
-  let curY = y + 0.1;
-  data.blocks.forEach((blk) => {
+  const stripTags = (s: string) =>
+    s.replace(/\{(?:red|blue|blue-u|green|u):([^}]+)\}/g, '$1');
+
+  const blockSpecs = data.blocks.map((blk) => {
     const style = blk.style ?? 'plain';
-    const lineCount =
-      blk.body.split('\n').reduce((s, l) => s + Math.max(1, Math.ceil(l.length / 40)), 0) +
-      (blk.heading ? 1.2 : 0);
-    const blkH = Math.max(0.9, Math.min(2.3, lineCount * 0.36 + 0.36));
+    const bodyLines = stripTags(blk.body)
+      .split('\n')
+      .reduce((s, l) => s + Math.max(1, Math.ceil(l.length / 42)), 0);
+    const headingLines = blk.heading ? 1.15 : 0;
+    const pad = style === 'plain' ? 0.12 : 0.26;
+    const natH = Math.max(0.55, (bodyLines + headingLines) * 0.27 + pad);
+    return { blk, style, natH };
+  });
+
+  const footerH = data.footerRef ? 0.36 : 0.04;
+  const availH = h - footerH - 0.08;
+  const baseGap = 0.2;
+  const natTotal =
+    blockSpecs.reduce((s, b) => s + b.natH, 0) +
+    Math.max(0, blockSpecs.length - 1) * baseGap;
+
+  const scale = natTotal > availH ? Math.max(0.7, availH / natTotal) : 1;
+  const gap = Math.max(0.12, baseGap * scale);
+  const headingFs = Math.max(12, Number((14.5 * scale).toFixed(1)));
+  const bodyFs = Math.max(11, Number((13.5 * scale).toFixed(1)));
+
+  let curY = y + 0.06;
+  blockSpecs.forEach(({ blk, style, natH }) => {
+    const blkH = natH * scale;
 
     if (style === 'formula' || style === 'callout' || style === 'alert') {
       slide.addShape('roundRect', {
-        x: x + 0.12,
+        x: x + 0.08,
         y: curY,
-        w: w - 0.24,
+        w: w - 0.16,
         h: blkH,
         rectRadius: 0.04,
         fill: {
@@ -2092,7 +2470,7 @@ function renderInfoNotice(
       runs.push({
         text: blk.heading,
         options: {
-          fontSize: 15,
+          fontSize: headingFs,
           fontFace,
           bold: true,
           color: stripHexHash(style === 'alert' ? theme.accentRed : theme.textColor),
@@ -2102,7 +2480,7 @@ function renderInfoNotice(
     }
     runs.push(
       ...toRichTextProps(blk.body, theme, {
-        fontSize: 14,
+        fontSize: bodyFs,
         fontFace,
         bold: true,
         defaultColor: style === 'alert' ? theme.accentRed : theme.textColor,
@@ -2110,15 +2488,15 @@ function renderInfoNotice(
     );
 
     slide.addText(runs, {
-      x: x + 0.26,
-      y: curY + 0.1,
-      w: w - 0.52,
-      h: blkH - 0.2,
+      x: x + (style === 'plain' ? 0.12 : 0.24),
+      y: curY + (style === 'plain' ? 0.04 : 0.1),
+      w: w - (style === 'plain' ? 0.24 : 0.48),
+      h: blkH - (style === 'plain' ? 0.08 : 0.2),
       margin: 0,
-      valign: 'middle',
+      valign: style === 'plain' ? 'top' : 'middle',
     });
 
-    curY += blkH + 0.22;
+    curY += blkH + gap;
   });
 
   if (data.footerRef) {

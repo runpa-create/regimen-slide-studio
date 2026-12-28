@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
+  <title>薬局薬剤師向け 外来がん化学療法公開レジメン【案D：4場面・4層レイアウト特化型】</title>
+  <style>
+    :root {
+      --primary: #0f5f73;
+      --primary-dark: #0a4150;
+      --primary-soft: #ecfeff;
+      --teal: #0d9488;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #cbd5e1;
+      --line-soft: #e2e8f0;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --hec-bg: #fee2e2; --hec-fg: #b91c1c;
+      --mec-bg: #ffedd5; --mec-fg: #c2410c;
+      --lec-bg: #fef9c3; --lec-fg: #a16207;
+      --min-bg: #e0f2fe; --min-fg: #0369a1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "BIZ UDPGothic", "Meiryo", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+
+    /* モック説明帯 */
+    .mock-ribbon {
+      background: #0f172a; color: #e2e8f0; font-size: 12px;
+      padding: 6px 16px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+    }
+    .mock-ribbon strong { color: #5eead4; }
+
+    /* 常時表示：連携充実加算 連絡先・ツールバー */
+    .sticky-collab {
+      position: sticky; top: 0; z-index: 30;
+      background: linear-gradient(90deg, var(--primary-dark), var(--primary));
+      color: #fff; padding: 10px 16px;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.18);
+    }
+    .sticky-inner {
+      max-width: 1320px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .brand-block h1 { margin: 0; font-size: 16px; letter-spacing: 0.02em; }
+    .brand-block small { display: block; font-size: 11.5px; opacity: 0.88; }
+    .contact-strip {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px;
+    }
+    .contact-chip {
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 7px; padding: 4px 10px;
+    }
+    .contact-chip strong { color: #99f6e4; }
+    .top-btn {
+      background: #ffffff; color: var(--primary-dark); border: none;
+      border-radius: 7px; padding: 6px 11px; font-size: 12px; font-weight: 800;
+      cursor: pointer;
+    }
+    .top-btn:hover { background: #ccfbf1; }
+    .top-btn.outline {
+      background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.5);
+    }
+    .top-btn.outline:hover { background: rgba(255,255,255,0.14); }
+
+    /* 初回医療従事者同意モーダル */
+    .gate-overlay {
+      position: fixed; inset: 0; background: rgba(15,23,42,0.72);
+      display: flex; align-items: center; justify-content: center;
+      padding: 18px; z-index: 100;
+    }
+    .gate-card {
+      background: #fff; max-width: 600px; width: 100%; border-radius: 14px;
+      padding: 24px 26px; box-shadow: 0 24px 60px rgba(0,0,0,0.3);
+    }
+    .gate-card h2 { margin: 0 0 10px; font-size: 18px; color: var(--primary-dark); }
+    .gate-card ul { margin: 0 0 16px; padding-left: 20px; font-size: 13px; color: #334155; }
+    .gate-card li { margin-bottom: 5px; }
+    .gate-btn {
+      width: 100%; padding: 12px; border: none; border-radius: 9px;
+      background: var(--primary); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer;
+    }
+    .gate-btn:hover { background: var(--primary-dark); }
+
+    /* メイン2ペイン */
+    .workspace {
+      max-width: 1320px; margin: 0 auto; padding: 14px 16px 40px;
+      display: grid; grid-template-columns: 330px 1fr; gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+
+    /* 左ペイン：3秒検索＆実務フィルタ */
+    .search-pane {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      overflow: hidden; position: sticky; top: 72px;
+      max-height: calc(100vh - 90px); display: flex; flex-direction: column;
+    }
+    @media (max-width: 960px) { .search-pane { position: static; max-height: none; } }
+    .search-head { padding: 12px 14px; border-bottom: 1px solid var(--line-soft); background: #f8fafc; }
+    .search-input {
+      width: 100%; padding: 9px 11px; border: 1.5px solid #94a3b8; border-radius: 8px;
+      font-size: 13px; margin-bottom: 9px;
+    }
+    .search-input:focus { outline: none; border-color: var(--primary); }
+    .filter-label { font-size: 10.5px; font-weight: 800; color: var(--muted); margin: 4px 0 4px; }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+    .chip {
+      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;
+    }
+    .chip.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .reg-list { overflow-y: auto; padding: 8px; flex: 1; }
+    .reg-card {
+      border: 1px solid var(--line-soft); border-radius: 9px; padding: 9px 11px;
+      margin-bottom: 7px; cursor: pointer; background: #fff; transition: 0.12s;
+    }
+    .reg-card:hover { border-color: var(--teal); }
+    .reg-card.active { border: 2px solid var(--primary); background: var(--primary-soft); }
+    .reg-card-top { display: flex; justify-content: space-between; align-items: center; font-size: 11px; margin-bottom: 2px; }
+    .reg-card-title { font-size: 13px; font-weight: 800; color: var(--ink); }
+    .reg-card-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .em-badge {
+      display: inline-block; padding: 1px 7px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 800; white-space: nowrap;
+    }
+    .em-HEC { background: var(--hec-bg); color: var(--hec-fg); }
+    .em-MEC { background: var(--mec-bg); color: var(--mec-fg); }
+    .em-LEC { background: var(--lec-bg); color: var(--lec-fg); }
+    .em-MIN { background: var(--min-bg); color: var(--min-fg); }
+
+    /* 右ペイン：4層カード構造 */
+    .detail-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .layer-card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      overflow: hidden; box-shadow: 0 1px 4px rgba(15,23,42,0.05);
+    }
+    .layer-head {
+      padding: 10px 16px; display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 8px; border-bottom: 1px solid var(--line-soft);
+      background: #f8fafc;
+    }
+    .layer-num {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 13.5px; font-weight: 800; color: var(--primary-dark);
+    }
+    .layer-pill {
+      font-size: 10.5px; font-weight: 800; background: var(--primary); color: #fff;
+      padding: 2px 7px; border-radius: 5px;
+    }
+    .layer-scene { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+    .layer-body { padding: 15px 16px; }
+
+    /* レジメンタイトルカード */
+    .hero-card {
+      background: #fff; border: 1px solid var(--line); border-top: 5px solid var(--primary);
+      border-radius: 12px; padding: 16px 18px;
+    }
+    .hero-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .hero-meta { font-size: 12px; font-weight: 800; color: var(--primary); }
+    .hero-title { margin: 3px 0 6px; font-size: 21px; color: var(--ink); }
+    .hero-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .tag-pill {
+      font-size: 11px; font-weight: 700; background: #eef2ff; color: #3730a3;
+      padding: 2px 8px; border-radius: 999px;
+    }
+
+    /* 第1層：処方監査3列ハイライト */
+    .audit-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+    .audit-box {
+      border-radius: 10px; padding: 12px 14px; font-size: 12.8px;
+    }
+    .audit-box h3 { margin: 0 0 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    .audit-home { background: #ecfeff; border: 1.5px solid #22d3ee; color: #164e63; }
+    .audit-oral { background: #fefce8; border: 1.5px solid #facc15; color: #713f12; }
+    .audit-ddi  { background: #fef2f2; border: 1.5px solid #fca5a5; color: #7f1d1d; }
+    .mini-tbl { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11.5px; background: #fff; }
+    .mini-tbl th, .mini-tbl td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: left; }
+    .mini-tbl th { background: #f1f5f9; }
+
+    /* 第2層：タイムライン＆電話フォロー */
+    .timeline-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px;
+    }
+    @media (max-width: 780px) { .timeline-grid { grid-template-columns: 1fr 1fr; } }
+    .tl-col {
+      border: 1px solid var(--line-soft); border-radius: 9px; overflow: hidden; background: #fff;
+    }
+    .tl-head {
+      padding: 6px 10px; font-size: 11.5px; font-weight: 800; color: #fff;
+    }
+    .tl-1 { background: #0284c7; }
+    .tl-2 { background: #d97706; }
+    .tl-3 { background: #dc2626; }
+    .tl-4 { background: #6d28d9; }
+    .tl-body { padding: 8px 10px; font-size: 12px; color: #1e293b; }
+    .tl-body ul { margin: 0; padding-left: 16px; }
+    .tl-body li { margin-bottom: 3px; }
+
+    .follow-split { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 14px; }
+    @media (max-width: 820px) { .follow-split { grid-template-columns: 1fr; } }
+    .check-panel {
+      border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 14px; background: #f8fafc;
+    }
+    .check-list { list-style: none; padding: 0; margin: 8px 0 10px; }
+    .check-list li {
+      display: flex; align-items: flex-start; gap: 8px; padding: 7px 0;
+      border-bottom: 1px dashed #cbd5e1; font-size: 12.5px;
+    }
+    .check-list li:last-child { border-bottom: none; }
+    .grade-hint { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .tr-memo {
+      width: 100%; border: 1px solid #cbd5e1; border-radius: 7px; padding: 7px 9px;
+      font-size: 12px; font-family: inherit; margin-bottom: 8px;
+    }
+    .action-btn {
+      padding: 8px 13px; border-radius: 7px; border: none; font-size: 12.5px;
+      font-weight: 800; cursor: pointer; background: var(--primary); color: #fff;
+    }
+    .action-btn:hover { background: var(--primary-dark); }
+    .action-btn.sec { background: #fff; color: var(--primary-dark); border: 1px solid var(--primary); }
+
+    .triage-stack { display: flex; flex-direction: column; gap: 10px; }
+    .triage-red {
+      background: #fef2f2; border: 1.5px solid #ef4444; border-radius: 10px; padding: 11px 13px;
+      font-size: 12.3px; color: #7f1d1d;
+    }
+    .triage-blue {
+      background: #eff6ff; border: 1.5px solid #3b82f6; border-radius: 10px; padding: 11px 13px;
+      font-size: 12.3px; color: #1e3a8a;
+    }
+    .triage-red h4, .triage-blue h4 { margin: 0 0 6px; font-size: 12.8px; }
+    .triage-red ul, .triage-blue ul { margin: 0; padding-left: 16px; }
+
+    /* 第3層：院内スケジュール参照 */
+    .course-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 12px; }
+    .course-tbl th, .course-tbl td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: center; }
+    .course-tbl th { background: #e0f2fe; color: #0c4a6e; }
+    .course-tbl td.drug-col { text-align: left; font-weight: 700; width: 170px; background: #f8fafc; }
+    .oral-bar-cell { background: #fef9c3; font-weight: 800; color: #854d0e; }
+    .rp-flow { display: flex; flex-direction: column; gap: 6px; }
+    .rp-step {
+      border-left: 4px solid var(--teal); background: #f8fafc; border-radius: 0 7px 7px 0;
+      padding: 7px 11px; font-size: 12.5px;
+    }
+    details.nurse-note {
+      margin-top: 10px; border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px 12px;
+      font-size: 12px; color: #475569; background: #fff;
+    }
+    details.nurse-note summary { cursor: pointer; font-weight: 700; color: var(--primary-dark); }
+
+    /* 第4層：休薬・減量基準タブ */
+    .sub-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .sub-tab {
+      padding: 5px 11px; border-radius: 7px; border: 1px solid #cbd5e1;
+      background: #fff; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .sub-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .crit-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .crit-tbl th, .crit-tbl td { border: 1px solid #cbd5e1; padding: 7px 10px; text-align: left; vertical-align: top; }
+    .crit-tbl th { background: #ecfeff; color: #164e63; width: 28%; }
+
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #0f172a; color: #fff; padding: 9px 18px; border-radius: 999px;
+      font-size: 12.5px; font-weight: 700; display: none; z-index: 90;
+    }
+    @media print {
+      .mock-ribbon, .search-pane, .no-print, .gate-overlay { display: none !important; }
+      .workspace { grid-template-columns: 1fr; padding: 0; }
+      .sticky-collab { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 医療従事者同意ゲート -->
+  <div class="gate-overlay" id="gate">
+    <div class="gate-card">
+      <h2>保険薬局・医療従事者向け 外来がん化学療法公開レジメン</h2>
+      <ul>
+        <li>本ページは、<strong>地域の保険薬局薬剤師</strong>による処方監査・服薬指導・電話フォローアップ（特定薬剤管理指導加算2）およびトレーシングレポート作成を支援するために公開しています。</li>
+        <li>患者さんや一般の方向けの情報提供を目的としたものではありません。</li>
+        <li>記載内容は標準レジメンであり、患者さんの検査値・体調・副作用により実際の投与量や支持療法は変更される場合があります。</li>
+      </ul>
+      <button class="gate-btn" onclick="document.getElementById('gate').style.display='none'">
+        医療従事者として同意し、レジメン確認画面を開く
+      </button>
+    </div>
+  </div>
+
+  <div class="mock-ribbon">
+    <span>モックアップ <strong>案D：薬局薬剤師「4場面・4層レイアウト」特化型</strong>（処方監査→指導・電話フォロー→院内内容→休薬基準）</span>
+    <span>当院の承認済103件データから自動生成する想定モック（代表7レジメン収録）</span>
+  </div>
+
+  <!-- 常時固定：連携充実加算 必須連絡先・TR・研修会バー -->
+  <header class="sticky-collab">
+    <div class="sticky-inner">
+      <div class="brand-block">
+        <h1>〇〇病院 外来がん化学療法 薬薬連携レジメン（薬局薬剤師向け）</h1>
+        <small>連携充実加算対応ポータル ｜ 承認済公開 103 件（最終更新：2026/12/27）</small>
+      </div>
+      <div class="contact-strip">
+        <div class="contact-chip"><strong>平日(8:30-17:00)</strong> 薬剤部 0XX-XXX-XXXX</div>
+        <div class="contact-chip"><strong>夜間休日(緊急)</strong> 救急外来 0XX-XXX-XXXX</div>
+        <div class="contact-chip"><strong>TR FAX</strong> 0XX-XXX-YYYY</div>
+        <button class="top-btn" onclick="alert('がん化学療法専用トレーシングレポート(PDF/Word)をダウンロードします')">TR様式DL</button>
+        <button class="top-btn outline" onclick="alert('次回 地域保険薬局向けがん薬物療法研修会：2027年2月18日(木) 18:30〜 オンライン開催')">研修会案内</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- 左ペイン：3秒検索＋薬局実務フィルタ -->
+    <aside class="search-pane">
+      <div class="search-head">
+        <input type="search" id="searchInput" class="search-input"
+          placeholder="番号・略称・一般名・先発名・癌腫で3秒検索..." />
+        <div class="filter-label">診療科・領域</div>
+        <div class="chip-wrap" id="deptChips"></div>
+        <div class="filter-label">薬局実務フィルタ（よく確認する条件）</div>
+        <div class="chip-wrap" id="tagChips"></div>
+      </div>
+      <div class="reg-list" id="regList"></div>
+    </aside>
+
+    <!-- 右ペイン：4層カード構造 -->
+    <section class="detail-col" id="detailCol"></section>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const REGIMENS = [
+      {
+        no: "34094", dept: "消化器", cancer: "大腸癌",
+        name: "FOLFIRI + サイラムザ療法",
+        aliases: "ラムシルマブ RAM イリノテカン CPT-11 5-FU フルオロウラシル レボホリナート",
+        cycle: "14日間（2週毎）", updated: "2026/12/23 (v1)",
+        emetic: "MEC", emeticLabel: "中等度催吐性 (MEC)",
+        tags: ["自宅制吐剤あり", "抗VEGF", "46hポンプ"],
+        homeMeds: {
+          support: "【Day 2〜4】デカドロン錠 8mg/日（院内当日：アロキシ0.75mg＋ポララミン5mg＋デキサート9.9mg 投与済）",
+          oralChemo: "併用経口抗がん剤なし（頓用：下痢時ロペラミド、吐気時メトクロプラミド等の携帯を確認）",
+          oralTable: null,
+          ddi: "・46時間インフューザポンプの抜針時刻と残液確認必須\n・ワルファリン/抗凝固薬併用時は出血リスク増強\n・イリノテカンとセイヨウオトギリソウ・アタザナビル禁忌"
+        },
+        timeline: {
+          t1: ["急性悪心・嘔吐", "コリン作動性早発性下痢・発汗（24h以内）", "インフューザポンプ注入確認"],
+          t2: ["46hポンプ終了・抜針確認（Day 3）", "遅発性悪心・吃逆（デカドロン）", "倦怠感"],
+          t3: ["好中球減少（Nadir：発熱注意）", "遅発性下痢（CPT-11：脱水に注意）", "口内炎・脱毛"],
+          t4: ["高血圧（家庭血圧上昇）", "尿蛋白・鼻出血・創傷治癒遅延", "血栓塞栓症"]
+        },
+        followChecks: [
+          { q: "インフューザポンプは予定通り46時間で空になり、問題なく抜針できたか？", hint: "残液が多い／漏出がある場合は病院へ確認" },
+          { q: "Day 2〜4 のデカドロン錠 8mg は予定通り内服できたか？悪心・食事量は？", hint: "Grade 2：経口摂取減少／Grade 3：点滴補液を要する" },
+          { q: "遅発性下痢の回数と性状は？（ロペラミドの服用状況）", hint: "Grade 1：+4回未満／Grade 2：+4〜6回／Grade 3：+7回以上" },
+          { q: "家庭血圧の上昇や、止まりにくい鼻出血・歯肉出血はないか？", hint: "140/90以上が続く場合はTR、160/100以上は早期受診検討" },
+          { q: "37.5〜38℃以上の発熱や、強い口内炎による水分摂取不良はないか？", hint: "好中球減少期（Day 7〜14）の38℃以上はFN疑いで即受診" }
+        ],
+        redFlags: [
+          "38℃以上の発熱（発熱性好中球減少症 FN 疑い）",
+          "ロペラミド内服でも止まらない水様便（1日4〜6回以上・夜間下痢・めまい）",
+          "24時間以上食事・水分が摂れない悪心・嘔吐",
+          "家庭血圧 160/100 mmHg 以上、激しい頭痛・胸痛・血便・大量鼻出血",
+          "インフューザポンプの液漏れ・ポート周囲の発赤腫脹"
+        ],
+        trItems: [
+          "Grade 1〜2 の下痢・悪心・口内炎の経過と頓用薬使用回数",
+          "家庭血圧の推移（降圧薬追加・調整の提案）",
+          "デカドロン内服による不眠・高血糖・吃逆の有無"
+        ],
+        courseDays: ["day 1", "day 2", "day 3", "・・・", "day 14"],
+        courseRows: [
+          { drug: "サイラムザ 8mg/kg", cells: ["↓", "", "", "", ""] },
+          { drug: "イリノテカン 150mg/m²", cells: ["↓", "", "", "", ""] },
+          { drug: "5-FU 400+2,400mg/m²", cells: ["↓", "← 46h持続 →", "抜針", "", "休薬"] }
+        ],
+        rpSummary: [
+          "前投薬：アロキシ 0.75mg ＋ ポララミン 5mg ＋ デキサート 9.9mg（5分）",
+          "サイラムザ 8mg/kg（初回60分／2回目以降30分）→ 生食50mLフラッシュ",
+          "イリノテカン 150mg/m²（90分）∥ レボホリナート 200mg/m²（120分）［並列］",
+          "5-FU 400mg/m² 急速静注 → 2,400mg/m² 46時間持続静注（インフューザポンプ）"
+        ],
+        nurseDetails: "生食250mLルートキープ／サイラムザはフィルター付き輸液セット使用／終了時ルートキープ輸液でフラッシュ。",
+        criteriaTabs: [
+          {
+            label: "次コース開始基準",
+            rows: [
+              ["好中球数 / 血小板数", "好中球 ≧1,500/μL、血小板 ≧75,000〜100,000/μL"],
+              ["下痢・口内炎", "Grade 1 以下へ回復していること"],
+              ["サイラムザ尿蛋白", "試験紙法 1+ 以下（2+ 以上は定量 < 2g/日）"]
+            ]
+          },
+          {
+            label: "尿蛋白・高血圧基準",
+            rows: [
+              ["尿蛋白 2+ 以上", "24h蓄尿またはUPCRで評価。2g/日以上は休薬（<2g/日回復後減量再開）"],
+              ["高血圧 Grade 2〜3", "降圧薬でコントロール後に投与可。コントロール不能は休薬、Grade 4は中止"]
+            ]
+          },
+          {
+            label: "減量・中止目安",
+            rows: [
+              ["発熱性好中球減少症 / Grade 3下痢", "次コースよりイリノテカン・5-FUを1段階減量（150→120→100mg/m²）"],
+              ["消化管穿孔・重篤出血・Grade 4非血液毒性", "投与中止"]
+            ]
+          }
+        ]
+      },
+      {
+        no: "34150", dept: "消化器", cancer: "大腸癌",
+        name: "S-1 + エルプラット（SOX）療法",
+        aliases: "ティーエスワン TS-1 オキサリプラチン L-OHP SOX",
+        cycle: "21日間（3週毎）", updated: "2026/12/23 (v1)",
+        emetic: "MEC", emeticLabel: "中等度催吐性 (MEC)",
+        tags: ["経口抗がん剤併用", "自宅制吐剤あり"],
+        homeMeds: {
+          support: "【Day 2〜3】アプレピタント 80mg/日 ／【Day 2〜4】デカドロン錠 4mg/日（院内当日：アプレピタント125mg＋グラニセトロン3mg＋デキサート計6.6mg）※アプレピタント併用につきデカドロンは4mg（8mgではない！）",
+          oralChemo: "【S-1（ティーエスワン）】投与開始日の「夕食後」から14日間連日内服 → 7日間休薬（Day 15〜21）。15日目の朝まで飲むため「開始日夕食後〜15日目朝食後（計28回）」をカレンダー確認！",
+          oralTable: {
+            cols: ["体表面積 (BSA)", "S-1 1回量（1日2回）"],
+            rows: [["1.25m² 未満", "40mg/回"], ["1.25〜1.5m² 未満", "50mg/回"], ["1.5m² 以上", "60mg/回"]]
+          },
+          ddi: "・フルシトシン（アンコチル）・他フッ化ピリミジン系抗がん剤（ゼローダ/UFT等）併用禁忌！\n・ワルファリン作用増強（PT-INR監視）\n・アプレピタントはCYP3A4阻害（ピモジド禁忌、DEX減量必須）\n・腎機能低下（CCr 40〜60未満）はS-1初回1段階減量を要確認"
+        },
+        timeline: {
+          t1: ["急性悪心・嘔吐", "寒冷刺激による手足・喉のしびれ（冷たい飲み物注意）", "S-1 夕食後より開始"],
+          t2: ["遅発性悪心（アプレピタント80mg＋DEX 4mg）", "血管痛・吃逆"],
+          t3: ["骨髄抑制（好中球・血小板減少）", "S-1による下痢・口内炎・食欲低下", "Day 15朝食後でS-1休薬入り！"],
+          t4: ["蓄積性の末梢神経障害（ボタン・歩行障害）", "色素沈着・流涙（涙道閉塞）", "L-OHP過敏症（6コース以降多発）"]
+        },
+        followChecks: [
+          { q: "S-1は開始日の夕食後から正しく内服し、7日間の休薬期間を把握できているか？", hint: "休薬忘れ（誤って連日継続）が最頻出インシデント" },
+          { q: "Day 2-3 アプレピタント80mg、Day 2-4 デカドロン4mgの残薬・飲み忘れはないか？", hint: "制吐剤飲み忘れによる遅発性悪心に注意" },
+          { q: "冷たい物に触れた時のしびれや、日常生活（ボタン・箸）に支障が出るしびれはないか？", hint: "Grade 2：身の回りの動作制限あり → L-OHP減量・休薬検討" },
+          { q: "下痢・口内炎・涙目（流涙）や発疹は出ていないか？", hint: "S-1は下痢Grade 2以上で休薬検討（自己判断せず病院相談）" }
+        ],
+        redFlags: [
+          "38℃以上の発熱、または強い倦怠感・出血傾向",
+          "Grade 2 以上の下痢（1日4回以上の水様便）→ S-1の一時休薬要否を病院へ確認",
+          "喉が締まる感覚・息苦しさ・蕁麻疹（エルプラット過敏反応）",
+          "強い口内炎で水分・内服が困難"
+        ],
+        trItems: [
+          "S-1の残薬数・アドヒアランス・休薬期間遵守状況",
+          "末梢神経障害の推移（Grade評価・日常生活への影響）",
+          "CCr/eGFR低下に伴うS-1用量妥当性の提案、涙目（眼科受診要否）"
+        ],
+        courseDays: ["day 1", "day 8", "day 15", "day 21"],
+        courseRows: [
+          { drug: "エルプラット 130mg/m²", cells: ["↓", "", "", ""] },
+          { drug: "S-1（内服）", cells: ["14日間連日服用（開始日夕食後〜）", "", "7日間休薬", ""], oralSpan: [0, 2, 2, 2] }
+        ],
+        rpSummary: [
+          "経口前投薬：アプレピタント 125mg（投与1〜1.5時間前）",
+          "グラニセトロン 3mg ＋ デキサート 3.3mg（5分）",
+          "5%ブドウ糖 500mL ＋ エルプラット 130mg/m² ＋ デキサート 3.3mg（120分）",
+          "S-1：投与開始日の夕食後より 14日間連日内服 → 7日間休薬"
+        ],
+        nurseDetails: "生食250mLルートキープ／エルプラットアレルギー対策時は別スライド（レスタミン50mg＋ファモチジン1A＋240〜360分延長）。",
+        criteriaTabs: [
+          {
+            label: "次コース開始基準",
+            rows: [
+              ["好中球 / 血小板", "好中球 ≧1,500/μL、血小板 ≧75,000〜100,000/μL"],
+              ["末梢神経障害", "Grade 2 以下（機能障害を伴う場合はL-OHP休薬・減量）"],
+              ["下痢・口内炎", "Grade 1 以下へ回復"]
+            ]
+          },
+          {
+            label: "腎機能別 S-1減量",
+            rows: [
+              ["CCr 60 mL/min 以上", "基準量（BSA別：40/50/60mg ×2回/日）"],
+              ["CCr 40〜60 未満", "1段階減量を考慮（重篤な骨髄抑制・下痢リスク増）"],
+              ["CCr 40 未満", "投与回避を検討"]
+            ]
+          }
+        ]
+      },
+      {
+        no: "61041", dept: "婦人科", cancer: "子宮体癌",
+        name: "キイトルーダ（3週ごと）＋レンビマ療法",
+        aliases: "ペムブロリズマブ レンバチニブ ICI TKI 免疫チェックポイント",
+        cycle: "21日間（3週毎）", updated: "2026/12/25 (v1)",
+        emetic: "MIN", emeticLabel: "最小度催吐性 (MIN)",
+        tags: ["経口抗がん剤併用", "ICI（irAE）"],
+        homeMeds: {
+          support: "定期制吐剤なし。降圧薬（アムロジピン等）・保湿外用薬・止瀉薬・甲状腺ホルモン薬等の支持療法薬の継続状況を確認。",
+          oralChemo: "【レンビマ（レンバチニブ）】1回 20mg 1日1回 連日内服（休薬期間なし）。飲み忘れ時は12時間以内なら服用、それ以降はスキップし次回1回分のみ。",
+          oralTable: {
+            cols: ["減量段階", "レンビマ1日量"],
+            rows: [["初回開始量", "20mg / 日"], ["1段階減量", "14mg / 日"], ["2段階減量", "10mg / 日"], ["3段階減量", "8mg / 日"]]
+          },
+          ddi: "・QT延長を起こす薬剤（マクロライド、フルオロキノロン、抗不整脈薬等）に注意\n・免疫抑制剤・全身ステロイド（PSL>10mg/日）の安易な併用はICI効果減弱に注意"
+        },
+        timeline: {
+          t1: ["Infusion reaction（点滴中〜当日）", "レンビマ開始直後からの血圧上昇（数日以内に急上昇あり！）"],
+          t2: ["高血圧（毎日の家庭血圧記録必須）", "倦怠感・食欲低下・嗄声（声枯れ）"],
+          t3: ["手足症候群（発赤・痛み・ひび割れ）", "下痢・口内炎・蛋白尿"],
+          t4: ["irAE（間質性肺炎・大腸炎・甲状腺・1型糖尿病・肝障害・副腎不全：投与終了後も発症あり）"]
+        },
+        followChecks: [
+          { q: "毎日、朝晩の家庭血圧を測定・記録できているか？直近の最高値は？", hint: "140/90以上は降圧薬調整、160/100以上または頭痛は早期連絡！" },
+          { q: "手のひら・足裏の赤み・ヒリヒリ感・水疱（手足症候群）と保湿状況は？", hint: "入浴後すぐの保湿と圧迫回避を指導" },
+          { q: "【irAE確認】空咳・息切れ、1日4回以上の下痢、極度の倦怠感、強い喉の渇き・多尿はないか？", hint: "irAEは初期対応が遅れると重症化するため早期病院連絡が鉄則" },
+          { q: "レンビマの飲み忘れ・自己判断での休薬はないか？現在の服用用量（20/14/10/8mg）は？", hint: "減量規格（4mg/10mgカプセル）の取り違えに注意" }
+        ],
+        redFlags: [
+          "収縮期血圧 160mmHg以上 または 拡張期 100mmHg以上（特に頭痛・視覚異常・胸痛伴う場合）",
+          "【irAE疑い】息切れ・空咳・発熱（間質性肺炎）、水様下痢・血便（大腸炎）、口渇・多飲・嘔気・意識ぼんやり（1型糖尿病/DKA）",
+          "手足症候群 Grade 3（痛くて歩けない・物が持てない）",
+          "急な浮腫・尿の泡立ち増強・吐血/血尿"
+        ],
+        trItems: [
+          "直近1〜2週間の家庭血圧推移（降圧薬追加・増量の具体的な提案）",
+          "手足症候群のGrade推移と外用薬（ヘパリン類似物質・ステロイド）の使用状況",
+          "軽度の下痢・口内炎・嗄声・体重変化の報告"
+        ],
+        courseDays: ["day 1", "・・・", "day 21"],
+        courseRows: [
+          { drug: "キイトルーダ 200mg", cells: ["↓", "休薬", ""] },
+          { drug: "レンビマ 20mg/日", cells: ["連日服用（休薬なし）", "", ""], oralSpan: [0, 3] }
+        ],
+        rpSummary: [
+          "生食 100mL でルートキープ",
+          "生食 100mL ＋ キイトルーダ（ペムブロリズマブ）200mg/body（30分・フィルター必須）",
+          "レンビマ 20mg 1日1回 連日内服"
+        ],
+        nurseDetails: "生食100mLルートキープ／フィルター付き輸液セット使用／終了時フラッシュ。",
+        criteriaTabs: [
+          {
+            label: "レンビマ休薬・減量基準",
+            rows: [
+              ["高血圧 Grade 3（降圧薬でも≧160/100）", "≦140/90へ回復するまで休薬 → 1段階減量再開"],
+              ["蛋白尿 ≧2g/日", "<2g/日へ回復するまで休薬 → 1段階減量再開（ネフローゼは中止）"],
+              ["手足症候群・下痢 忍容不能Grade 2〜3", "Grade 1以下へ回復するまで休薬 → 減量再開"]
+            ]
+          },
+          {
+            label: "キイトルーダ irAE基準",
+            rows: [
+              ["間質性肺疾患", "Grade 2：休薬＋ステロイド ／ Grade 3以上または再発：永続中止"],
+              ["大腸炎・下痢", "Grade 2〜3：休薬 ／ Grade 4または再発Grade 3：永続中止"],
+              ["内分泌（甲状腺・副腎・1型DM）", "ホルモン補充・インスリン導入で安定化するまで休薬"]
+            ]
+          }
+        ]
+      },
+      {
+        no: "65030", dept: "婦人科", cancer: "卵巣癌",
+        name: "パクリタキセル + カルボプラチン（TC）療法",
+        aliases: "PTX CBDCA TC 卵巣癌 タキソール パラプラチン",
+        cycle: "21日間（3週毎）", updated: "2026/12/25 (v1)",
+        emetic: "MEC", emeticLabel: "中等度催吐性 (MEC)",
+        tags: ["自宅制吐剤あり"],
+        homeMeds: {
+          support: "【Day 2〜3】アプレピタント 80mg/日 ／【Day 2〜4】デカドロン錠 4mg/日（院内当日：アプレピタント125mg＋レスタミン50mg＋ファモチジン20mg＋デキサート9.9mg＋グラニセトロン3mg）",
+          oralChemo: "併用経口抗がん剤なし。筋肉痛・関節痛に対してNSAIDs（ロキソプロフェン等）や芍薬甘草湯（投与3日前〜10日間 7.5g分3）が処方される場合あり。",
+          oralTable: null,
+          ddi: "・パクリタキセルはアルコール（無水エタノール）含有 → 投与当日は自動車運転・危険作業禁止！\n・アプレピタントのCYP3A4相互作用に注意（デカドロンは4mg減量済か確認）"
+        },
+        timeline: {
+          t1: ["過敏症（投与開始10分以内最重要）", "アルコール酔い・眠気（レスタミン）", "急性悪心"],
+          t2: ["遅発性悪心・便秘（グラニセトロン＋アプレピタント）", "筋肉痛・関節痛（Day 2〜5にピーク）"],
+          t3: ["骨髄抑制（好中球・血小板減少：Day 10〜14が最低値）", "脱毛（Day 14前後から急激に進行）"],
+          t4: ["末梢神経障害（手足のしびれ：蓄積性）", "カルボプラチン過敏反応（6〜8コース以降の再発治療で多発）"]
+        },
+        followChecks: [
+          { q: "Day 2〜5 の筋肉痛・関節痛の程度と、処方された鎮痛薬（NSAIDs/芍薬甘草湯）の効果は？", hint: "疼痛が強い場合は次回からの芍薬甘草湯予防投与をTR提案可" },
+          { q: "手足のしびれ（末梢神経障害）でボタン留め・歩行・階段昇降に支障はないか？", hint: "Grade 2以上で次回PTX減量やデュロキセチン・漢方検討" },
+          { q: "便秘は何日続いているか？悪心・食事量は保てているか？", hint: "5-HT3拮抗薬＋ステロイドで頑固な便秘が起こりやすい" },
+          { q: "Day 10〜14 頃に38℃以上の発熱や咽頭痛はなかったか？", hint: "FNリスクが高いため発熱時受診行動を再確認" }
+        ],
+        redFlags: [
+          "38℃以上の発熱（特にDay 7〜14の好中球減少期）",
+          "息切れ・動悸・点状出血・鼻血が止まらない（貧血・血小板減少）",
+          "しびれによる転倒・歩行困難（Grade 3 末梢神経障害）",
+          "24時間以上の食事・水分摂取不能"
+        ],
+        trItems: [
+          "筋肉痛・関節痛の程度と次回コースに向けた芍薬甘草湯等の提案",
+          "末梢神経障害の経時変化（Grade評価・生活支障度）",
+          "便秘コントロール状況と下剤調整の提案"
+        ],
+        courseDays: ["day 1", "・・・", "day 21"],
+        courseRows: [
+          { drug: "パクリタキセル 175mg/m²", cells: ["↓", "休薬", ""] },
+          { drug: "カルボプラチン AUC 5", cells: ["↓", "休薬", ""] }
+        ],
+        rpSummary: [
+          "経口前投薬：アプレピタント 125mg ＋ レスタミンコーワ錠 50mg（PTX 30分前までに内服終了）",
+          "生食 50mL ＋ ファモチジン 20mg ＋ デキサート 9.9mg（30分）→ グラニセトロン 3mg（30分）",
+          "5%ブドウ糖 500mL ＋ パクリタキセル 175mg/m²（180分・0.22μmフィルター必須）",
+          "5%ブドウ糖 250mL ＋ カルボプラチン AUC 5（60分・Jelliffe式 eGFR上限125）"
+        ],
+        nurseDetails: "生食250mLルートキープ／PTX開始10分間ベッドサイド観察・1時間頻回バイタル確認／0.22μm以下メンブランフィルター必須。",
+        criteriaTabs: [
+          {
+            label: "Calvert式（当院規定）",
+            rows: [
+              ["計算式", "投与量(mg) ＝ 目標AUC × (GFR ＋ 25) ※当院はJelliffe式を使用"],
+              ["過量投与防止", "eGFR上限値 125 mL/min（最大投与量 AUC 5＝750mg / AUC 6＝900mg）"]
+            ]
+          },
+          {
+            label: "次コース開始・減量基準",
+            rows: [
+              ["血液毒性", "好中球 ≧1,500/μL、血小板 ≧100,000/μL（Grade 4血小板減少・FNは1段階減量）"],
+              ["末梢神経障害", "Grade 2以上でPTX減量検討、Grade 3は休薬・中止検討"]
+            ]
+          }
+        ]
+      },
+      {
+        no: "51020", dept: "泌尿器", cancer: "尿路上皮癌",
+        name: "ゲムシタビン + シスプラチン（GC）療法",
+        aliases: "GEM CDDP 膀胱癌 腎盂尿管癌 GC",
+        cycle: "28日間（4週毎）", updated: "2026/12/23 (v1)",
+        emetic: "HEC", emeticLabel: "高度催吐性 (HEC)",
+        tags: ["高度催吐性(HEC)", "自宅制吐剤あり"],
+        homeMeds: {
+          support: "【Day 3〜4】アプレピタント 80mg/日 ／【Day 3〜5】デカドロン錠 8mg/日（CDDPがDay 2投与のため自宅内服はDay 3開始！退院時の飲み始め日確認が超重要！）",
+          oralChemo: "併用経口抗がん剤なし。シスプラチン後の十分な飲水（1日1.5〜2L目安）と尿量維持を指導。",
+          oralTable: null,
+          ddi: "・NSAIDs（ロキソプロフェン等）の連用・アミノグリコシド系抗菌薬併用で腎障害悪化リスク！他科処方・OTC鎮痛薬を必ず確認\n・アプレピタントのCYP3A4相互作用に注意"
+        },
+        timeline: {
+          t1: ["Day 1：GEM（倦怠感・発熱・皮疹）", "Day 2：CDDP（入院ハイドレーション・急性悪心）"],
+          t2: ["Day 3〜6：強い遅発性悪心・食欲不振・吃逆", "腎機能低下・尿量減少に注意"],
+          t3: ["Day 8, 15：外来GEM投与（血小板/好中球減少でスキップあり）", "骨髄抑制・感染リスク"],
+          t4: ["腎機能障害（Cr上昇）・聴力障害（耳鳴り・難聴）・末梢神経障害（蓄積性）"]
+        },
+        followChecks: [
+          { q: "退院後（Day 3〜6）の吐き気・食欲不振はコントロールできているか？水分は1.5L以上摂れているか？", hint: "HECのため遅発性悪心が最も強い。食事不可なら補液相談" },
+          { q: "Day 3-4 アプレピタント80mg、Day 3-5 デカドロン8mgを正しく飲み切れたか？", hint: "CDDPがDay 2のため開始日がズレやすい" },
+          { q: "尿量の減少・むくみ・急な体重増加はないか？OTCの鎮痛薬（NSAIDs）を飲んでいないか？", hint: "CDDP腎障害＋NSAIDsで急性腎障害リスク" },
+          { q: "皮疹・38℃以上の発熱・耳鳴り（聴力低下）はないか？", hint: "GEM皮疹／FN／CDDP聴覚障害の早期把握" }
+        ],
+        redFlags: [
+          "水分が摂れない悪心・嘔吐（脱水→急性腎障害へ直結！）",
+          "半日以上尿が出ない・著明な浮腫",
+          "38℃以上の発熱・出血傾向（血小板減少）",
+          "急な耳鳴り・聞こえにくさ"
+        ],
+        trItems: [
+          "Day 3〜6 の遅発性悪心Gradeと、次回コースでのオランザピン追加等の支持療法提案",
+          "飲水状況・体重変化・他科処方NSAIDsの整理",
+          "GEM後の皮疹・倦怠感の経過"
+        ],
+        courseDays: ["day 1", "day 2", "day 8", "day 15", "day 22〜28"],
+        courseRows: [
+          { drug: "ゲムシタビン 1,000mg/m²", cells: ["↓", "", "↓", "↓", "休薬"] },
+          { drug: "シスプラチン 70mg/m²", cells: ["", "↓(入院)", "", "", "休薬"] }
+        ],
+        rpSummary: [
+          "〔day 1, 8, 15〕デキサート 6.6mg（30分）→ ゲムシタビン 1,000mg/m²（30分厳守）",
+          "〔day 2 入院〕アプレピタント125mg＋パロノセトロン0.75mg＋デキサート9.9mg → シスプラチン 70mg/m²（120分・メイン/側管ハイドレーション＋マンニットール＋フロセミド）"
+        ],
+        nurseDetails: "GEMは60分以上かけて投与すると副作用増強のため30分厳守。CDDP前後1日間ハイドレーション実施。",
+        criteriaTabs: [
+          {
+            label: "コース内投与基準（day 8, 15）",
+            rows: [
+              ["好中球数", "≧1,000/μL（未満はスキップまたは減量）"],
+              ["血小板数", "≧75,000/μL（未満はスキップ）"]
+            ]
+          },
+          {
+            label: "次コース開始基準",
+            rows: [
+              ["好中球 / 血小板", "好中球 ≧1,500/μL、血小板 ≧100,000/μL"],
+              ["腎機能", "CCr ≧50〜60 mL/min（低下時はCDDP減量・GCarbo変更検討）"]
+            ]
+          }
+        ]
+      },
+      {
+        no: "65070", dept: "婦人科", cancer: "卵巣癌",
+        name: "ドキシル単剤療法",
+        aliases: "リポソーム化ドキソルビシン PLD Doxil 卵巣癌",
+        cycle: "28日間（4週毎）", updated: "2026/12/25 (v1)",
+        emetic: "LEC", emeticLabel: "軽度催吐性 (LEC)",
+        tags: [],
+        homeMeds: {
+          support: "定期経口制吐剤なし（院内当日：5%ブドウ糖100mL＋デキサート6.6mg）。手足症候群予防の保湿外用薬・ビタミンB6（ピリドキシン）・うがい薬を確認。",
+          oralChemo: "併用経口抗がん剤なし。手足への熱・摩擦・圧迫を避ける生活指導（熱い風呂・きつい靴・長時間の歩行を避ける）が極めて重要。",
+          oralTable: null,
+          ddi: "・心毒性増強リスクのある薬剤・胸部放射線照射歴を確認\n・累積総投与量 500mg/m² 超でうっ血性心不全リスクが急上昇"
+        },
+        timeline: {
+          t1: ["Infusion reaction（投与開始数分〜：顔面紅潮・背部痛・息苦しさ）", "投与速度1mg/分以下厳守"],
+          t2: ["軽度悪心・倦怠感", "手足冷却・保湿ケアの開始"],
+          t3: ["口内炎（Day 7〜14に多い：うがい・口腔ケア徹底）", "骨髄抑制（軽〜中等度）"],
+          t4: ["手足症候群（2〜3コース目以降にピーク！発赤→腫脹→水疱・剥離）", "心筋障害（累積500mg/m²超）"]
+        },
+        followChecks: [
+          { q: "手のひら・足裏・肘・膝や下着の締め付け部位に赤み・ヒリヒリ感・水疱はないか？", hint: "手足症候群は圧迫部位にも出る。Grade 2以上で次回休薬・減量対象" },
+          { q: "口内炎で食事がしみる・食べにくい状態はないか？（うがい実施状況）", hint: "Grade 2（疼痛あり・経口摂取可）〜Grade 3（摂取不可）を評価" },
+          { q: "熱い入浴・きつい靴・重い荷物運びなどを避け、こまめに保湿できているか？", hint: "生活指導の徹底で重症化を大きく予防できる" },
+          { q: "坂道での息切れ・両足のむくみ・急な体重増加はないか？", hint: "累積投与量増加に伴う心不全サインの確認" }
+        ],
+        redFlags: [
+          "手足症候群 Grade 3（強い痛み・水疱・潰瘍で歩けない／日常生活不能）",
+          "口内炎で水分・食事が摂れない",
+          "息切れ・横になると苦しい・急激な下腿浮腫（心不全疑い）",
+          "38℃以上の発熱"
+        ],
+        trItems: [
+          "手足症候群の発現部位・Grade評価・外用薬（ステロイド/保湿剤）の使用状況",
+          "口内炎の程度と含嗽剤・アズレン等の効果",
+          "次回コースに向けた生活指導・減量判断材料の共有"
+        ],
+        courseDays: ["day 1", "・・・", "day 28"],
+        courseRows: [
+          { drug: "ドキシル 40mg/m²", cells: ["↓", "休薬", ""] }
+        ],
+        rpSummary: [
+          "5%ブドウ糖液 250mL でルートキープ（※生食配合で力価低下）",
+          "5%ブドウ糖 100mL ＋ デキサート 6.6mg（15分）",
+          "5%ブドウ糖 250mL（90mg以上500mL）＋ ドキシル 40mg/m²（90分／1mg/分以下厳守）"
+        ],
+        nurseDetails: "【医療安全】インラインフィルター使用禁止（黄警告）／生食配合禁忌／終了時急速フラッシュ禁止。",
+        criteriaTabs: [
+          {
+            label: "手足症候群・口内炎 減量基準",
+            rows: [
+              ["Grade 2（2週間以上持続）または Grade 3", "Grade 0〜1へ回復するまで最大2週間休薬 → 25%減量（30mg/m²）して再開"],
+              ["累積総投与量", "500mg/m² 超で心機能評価（心エコー等）を慎重に実施"]
+            ]
+          }
+        ]
+      },
+      {
+        no: "65111", dept: "婦人科", cancer: "卵巣癌",
+        name: "アバスチン + リムパーザ維持療法",
+        aliases: "ベバシズマブ オラパリブ PARP 卵巣癌 維持",
+        cycle: "21日間（3週毎）", updated: "2026/12/25 (v1)",
+        emetic: "MEC", emeticLabel: "中等度催吐性 (経口PARP)",
+        tags: ["経口抗がん剤併用", "抗VEGF"],
+        homeMeds: {
+          support: "リムパーザ開始初期は悪心が出やすいため、処方された制吐薬（メトクロプラミド等）の使用状況を確認。",
+          oralChemo: "【リムパーザ（オラパリブ）】1回 300mg（150mg×2錠）1日2回 連日内服（休薬なし・食前食後問わず約12時間毎）。飲み忘れ時は次回の定時に1回分のみ服用。",
+          oralTable: {
+            cols: ["減量段階", "リムパーザ用量"],
+            rows: [["初回開始量", "300mg × 2回/日"], ["1段階減量", "250mg × 2回/日"], ["2段階減量", "200mg × 2回/日"]]
+          },
+          ddi: "・強い／中程度のCYP3A阻害薬（クラリスロマイシン、イトラコナゾール、ベラパミル、ジルチアゼム等）およびグレープフルーツ（ジュース含む）併用回避！\n・セイヨウオトギリソウ（CYP3A誘導）併用回避！"
+        },
+        timeline: {
+          t1: ["アバスチン点滴（初回90→60→30分）", "リムパーザ開始後1〜2週間の悪心・嘔吐"],
+          t2: ["倦怠感・食欲低下・味覚障害", "家庭血圧上昇（アバスチン）"],
+          t3: ["貧血（Hb低下：開始1〜3ヶ月で出やすい）", "好中球減少・血小板減少"],
+          t4: ["尿蛋白・高血圧・鼻出血（アバスチン）", "稀に間質性肺疾患・MDS/AML（リムパーザ）"]
+        },
+        followChecks: [
+          { q: "リムパーザ（1日2回）の飲み忘れ・悪心による自己中断はないか？", hint: "悪心が理由のアドヒアランス低下が多いため早期に制吐剤提案" },
+          { q: "他科から抗菌薬（クラリスロマイシン等）や降圧薬（ジルチアゼム等）が追加されていないか？", hint: "CYP3A阻害薬併用でリムパーザ血中濃度が著増（減量または代替薬提案）" },
+          { q: "めまい・立ちくらみ・階段での息切れ（貧血症状）や強い倦怠感はないか？", hint: "Hb < 8.0g/dL はリムパーザ休薬・減量対象" },
+          { q: "家庭血圧の上昇や鼻出血、空咳・息切れはないか？", hint: "アバスチン高血圧／リムパーザ間質性肺疾患の確認" }
+        ],
+        redFlags: [
+          "強い息切れ・空咳・発熱（間質性肺疾患疑い）",
+          "ふらつき・立ちくらみが強く転倒の恐れ（重度貧血）",
+          "家庭血圧 160/100 以上・止まらない出血・血便",
+          "吐き気でリムパーザが数日飲めない"
+        ],
+        trItems: [
+          "リムパーザの残薬数・悪心Grade・制吐剤追加の提案",
+          "他科処方薬のCYP3A相互作用チェック結果と代替薬提案",
+          "家庭血圧の推移・倦怠感/貧血自覚症状の報告"
+        ],
+        courseDays: ["day 1", "・・・", "day 21"],
+        courseRows: [
+          { drug: "アバスチン 15mg/kg", cells: ["↓", "休薬", ""] },
+          { drug: "リムパーザ 300mg×2/日", cells: ["連日服用（休薬なし）", "", ""], oralSpan: [0, 3] }
+        ],
+        rpSummary: [
+          "生食 250mL でルートキープ",
+          "生食 100mL ＋ アバスチン 15mg/kg（初回90分 → 2回目60分 → 3回目以降30分）",
+          "リムパーザ 1回300mg 1日2回 連日内服"
+        ],
+        nurseDetails: "生食250mLルートキープ／アバスチンは初回認容性良好で短縮可／終了時フラッシュ。",
+        criteriaTabs: [
+          {
+            label: "リムパーザ休薬・減量基準",
+            rows: [
+              ["貧血（Hb < 8.0 g/dL）", "Hb回復まで最長4週間休薬 → 回復後、再発時は1段階減量（250mg×2）"],
+              ["好中球 < 1,000 / 血小板 < 50,000", "回復まで休薬 → 再開時に減量検討"],
+              ["間質性肺疾患", "疑われた時点で直ちに休薬・精査（確定時は永続中止）"]
+            ]
+          },
+          {
+            label: "アバスチン尿蛋白・高血圧",
+            rows: [
+              ["尿蛋白 2+ 以上", "UPCR/24h蓄尿 ≧2g/日 は休薬（<2g/日へ回復後再開）"],
+              ["高血圧 Grade 2〜3", "降圧薬コントロール後に投与可（Grade 4は中止）"]
+            ]
+          }
+        ]
+      }
+    ];
+
+    let fDept = "すべて";
+    let fTag = "すべて";
+    let selectedNo = REGIMENS[0].no;
+    let activeCritTab = 0;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 2600);
+    }
+
+    function renderFilters() {
+      const depts = ["すべて", "消化器", "泌尿器", "婦人科"];
+      const tags = ["すべて", "経口抗がん剤併用", "自宅制吐剤あり", "ICI（irAE）", "抗VEGF", "46hポンプ", "高度催吐性(HEC)"];
+      document.getElementById("deptChips").innerHTML = depts.map(d =>
+        `<button class="chip ${fDept===d?'on':''}" onclick="setDept('${d}')">${d}</button>`
+      ).join("");
+      document.getElementById("tagChips").innerHTML = tags.map(t =>
+        `<button class="chip ${fTag===t?'on':''}" onclick="setTag('${t}')">${t==='すべて'?'すべて':t}</button>`
+      ).join("");
+    }
+    window.setDept = d => { fDept = d; renderFilters(); renderList(); };
+    window.setTag = t => { fTag = t; renderFilters(); renderList(); };
+
+    function renderList() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const rows = REGIMENS.filter(r => {
+        if (fDept !== "すべて" && r.dept !== fDept) return false;
+        if (fTag !== "すべて" && !r.tags.includes(fTag)) return false;
+        if (q) {
+          const hay = `${r.no} ${r.dept} ${r.cancer} ${r.name} ${r.aliases} ${r.tags.join(" ")}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      document.getElementById("regList").innerHTML = rows.map(r => `
+        <div class="reg-card ${r.no===selectedNo?'active':''}" onclick="selectReg('${r.no}')">
+          <div class="reg-card-top">
+            <strong style="color:var(--primary-dark)">No.${r.no}｜${r.dept}・${r.cancer}</strong>
+            <span class="em-badge em-${r.emetic}">${r.emetic}</span>
+          </div>
+          <div class="reg-card-title">${r.name}</div>
+          <div class="reg-card-sub">${r.cycle}${r.tags.length ? ' ｜ ' + r.tags.join('・') : ''}</div>
+        </div>
+      `).join("") || `<div style="padding:14px;font-size:12.5px;color:var(--muted);">該当するレジメンがありません</div>`;
+    }
+
+    window.selectReg = no => {
+      selectedNo = no;
+      activeCritTab = 0;
+      renderList();
+      renderDetail();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    window.setCritTab = idx => {
+      activeCritTab = idx;
+      renderDetail();
+    };
+
+    window.copyTrDraft = () => {
+      const r = REGIMENS.find(x => x.no === selectedNo);
+      if (!r) return;
+      const checked = [];
+      document.querySelectorAll(".follow-chk").forEach((cb, i) => {
+        if (cb.checked) checked.push(`・[確認済] ${r.followChecks[i].q}`);
+      });
+      const memo = document.getElementById("trMemo").value.trim();
+      const text = [
+        `【がん化学療法 電話フォロー・トレーシングレポート下書き】`,
+        `対象レジメン：No.${r.no} ${r.name}（${r.dept}・${r.cancer}）`,
+        `確認項目（${checked.length}/${r.followChecks.length}件）：`,
+        ...(checked.length ? checked : ["・（確認項目未チェック）"]),
+        `患者聴取内容・提案事項：`,
+        memo || "（特記事項を記入してください）"
+      ].join("\n");
+      navigator.clipboard?.writeText(text).then(
+        () => showToast("トレーシングレポート・薬歴用の下書きをコピーしました！"),
+        () => showToast("コピー完了（ブラウザ権限によりクリップボード不可時は手動コピー）")
+      );
+    };
+
+    function renderDetail() {
+      const r = REGIMENS.find(x => x.no === selectedNo) || REGIMENS[0];
+      const crit = r.criteriaTabs[activeCritTab] || r.criteriaTabs[0];
+
+      document.getElementById("detailCol").innerHTML = `
+        <!-- レジメンヘッダー -->
+        <div class="hero-card">
+          <div class="hero-top">
+            <div>
+              <div class="hero-meta">プロトコール No.${r.no} ／ ${r.dept}（${r.cancer}） ／ 最終更新：${r.updated}</div>
+              <h2 class="hero-title">${r.name}</h2>
+              <div class="hero-tags">
+                <span class="em-badge em-${r.emetic}" style="font-size:12px;padding:3px 10px;">${r.emeticLabel}</span>
+                <span class="tag-pill">1コース：${r.cycle}</span>
+                ${r.tags.map(t => `<span class="tag-pill">${t}</span>`).join("")}
+              </div>
+            </div>
+            <div class="no-print" style="display:flex;gap:8px;">
+              <button class="action-btn sec" onclick="window.print()">指導シート印刷 / PDF</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 第1層：処方監査・自宅内服チェック（最重要） -->
+        <section class="layer-card">
+          <div class="layer-head">
+            <span class="layer-num"><span class="layer-pill">第1層</span> 処方監査・自宅内服チェック（最優先確認）</span>
+            <span class="layer-scene">場面① 処方箋受付直後（30秒〜2分）</span>
+          </div>
+          <div class="layer-body">
+            <div class="audit-grid">
+              <div class="audit-box audit-home">
+                <h3>自宅内服（支持療法・制吐剤）</h3>
+                <div>${r.homeMeds.support}</div>
+              </div>
+              <div class="audit-box audit-oral">
+                <h3>併用経口抗がん剤・服用／休薬</h3>
+                <div>${r.homeMeds.oralChemo}</div>
+                ${r.homeMeds.oralTable ? `
+                  <table class="mini-tbl">
+                    <thead><tr>${r.homeMeds.oralTable.cols.map(c => `<th>${c}</th>`).join("")}</tr></thead>
+                    <tbody>${r.homeMeds.oralTable.rows.map(row => `<tr>${row.map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody>
+                  </table>
+                ` : ""}
+              </div>
+              <div class="audit-box audit-ddi">
+                <h3>併用禁忌・相互作用・生活注意</h3>
+                <div style="white-space:pre-line;">${r.homeMeds.ddi}</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 第2層：副作用タイムライン × 電話フォロー＆トリアージ -->
+        <section class="layer-card">
+          <div class="layer-head">
+            <span class="layer-num"><span class="layer-pill">第2層</span> 副作用発現タイムライン ＆ 電話フォロー・受診目安</span>
+            <span class="layer-scene">場面②③ 服薬指導・特定薬剤管理指導加算2</span>
+          </div>
+          <div class="layer-body">
+            <div class="timeline-grid">
+              <div class="tl-col">
+                <div class="tl-head tl-1">Day 1〜2（急性期）</div>
+                <div class="tl-body"><ul>${r.timeline.t1.map(x => `<li>${x}</li>`).join("")}</ul></div>
+              </div>
+              <div class="tl-col">
+                <div class="tl-head tl-2">Day 3〜5（遅発期）</div>
+                <div class="tl-body"><ul>${r.timeline.t2.map(x => `<li>${x}</li>`).join("")}</ul></div>
+              </div>
+              <div class="tl-col">
+                <div class="tl-head tl-3">Day 7〜14（骨髄抑制期）</div>
+                <div class="tl-body"><ul>${r.timeline.t3.map(x => `<li>${x}</li>`).join("")}</ul></div>
+              </div>
+              <div class="tl-col">
+                <div class="tl-head tl-4">蓄積性・随時（irAE等）</div>
+                <div class="tl-body"><ul>${r.timeline.t4.map(x => `<li>${x}</li>`).join("")}</ul></div>
+              </div>
+            </div>
+
+            <div class="follow-split">
+              <div class="check-panel">
+                <strong style="font-size:13px;color:var(--primary-dark);">電話フォロー確認チェックリスト（CTCAE目安付き）</strong>
+                <ul class="check-list">
+                  ${r.followChecks.map(c => `
+                    <li>
+                      <input type="checkbox" class="follow-chk" style="margin-top:3px;" />
+                      <div>
+                        <strong>${c.q}</strong>
+                        <span class="grade-hint">目安：${c.hint}</span>
+                      </div>
+                    </li>
+                  `).join("")}
+                </ul>
+                <textarea id="trMemo" class="tr-memo no-print" rows="2" placeholder="聴取メモ（例：血圧148/92、手足Grade1、保湿剤継続中）を入力すると下のボタンでTR/薬歴用テキストを生成できます"></textarea>
+                <div class="no-print" style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <button class="action-btn" onclick="copyTrDraft()">TR・電子薬歴用テキストをコピー</button>
+                  <button class="action-btn sec" onclick="alert('No.${r.no} 用のトレーシングレポート様式を開きます')">TR様式(FAX)をダウンロード</button>
+                </div>
+              </div>
+
+              <div class="triage-stack">
+                <div class="triage-red">
+                  <h4>🔴 即・病院連絡（受診勧奨）ライン</h4>
+                  <ul>${r.redFlags.map(x => `<li>${x}</li>`).join("")}</ul>
+                </div>
+                <div class="triage-blue">
+                  <h4>🔵 トレーシングレポート（FAX）共有推奨</h4>
+                  <ul>${r.trItems.map(x => `<li>${x}</li>`).join("")}</ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 第3層：院内実施スケジュール概要（参照用） -->
+        <section class="layer-card">
+          <div class="layer-head">
+            <span class="layer-num"><span class="layer-pill">第3層</span> 院内点滴スケジュール・1コース日程表（参照用）</span>
+            <span class="layer-scene">院内実施内容の把握</span>
+          </div>
+          <div class="layer-body">
+            <table class="course-tbl">
+              <thead>
+                <tr><th>薬剤名・標準用量</th>${r.courseDays.map(d => `<th>${d}</th>`).join("")}</tr>
+              </thead>
+              <tbody>
+                ${r.courseRows.map(row => {
+                  if (row.oralSpan) {
+                    const [s1, sp1, s2, sp2] = row.oralSpan;
+                    let tds = `<td colspan="${sp1}" class="oral-bar-cell">${row.cells[s1]}</td>`;
+                    if (sp2) tds += `<td colspan="${sp2}">${row.cells[s2]}</td>`;
+                    return `<tr><td class="drug-col">${row.drug}</td>${tds}</tr>`;
+                  }
+                  return `<tr><td class="drug-col">${row.drug}</td>${row.cells.map(c => `<td>${c}</td>`).join("")}</tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+            <div class="rp-flow">
+              ${r.rpSummary.map((s, i) => `<div class="rp-step"><strong>Step ${i+1}：</strong>${s}</div>`).join("")}
+            </div>
+            <details class="nurse-note">
+              <summary>院内投与管理メモ（ルートキープ・フィルター・調製）を表示</summary>
+              <div style="margin-top:6px;">${r.nurseDetails}</div>
+            </details>
+          </div>
+        </section>
+
+        <!-- 第4層：休薬・減量・次コース開始基準 -->
+        <section class="layer-card">
+          <div class="layer-head">
+            <span class="layer-num"><span class="layer-pill">第4層</span> 休薬・減量・次コース開始基準</span>
+            <span class="layer-scene">場面④ 副作用相談・休薬判断時の参照</span>
+          </div>
+          <div class="layer-body">
+            <div class="sub-tabs no-print">
+              ${r.criteriaTabs.map((t, i) => `
+                <button class="sub-tab ${i===activeCritTab?'active':''}" onclick="setCritTab(${i})">${t.label}</button>
+              `).join("")}
+            </div>
+            <table class="crit-tbl">
+              <tbody>
+                ${crit.rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    document.getElementById("searchInput").addEventListener("input", renderList);
+    renderFilters();
+    renderList();
+    renderDetail();
+  </script>
+</body>
+</html>

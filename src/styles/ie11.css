@@ -138,6 +138,37 @@ html.is-ie11 .bulk-grid > .bulk-preview-col {
   min-width: 0;
 }
 
+html.is-ie11 .audit-kpi-strip {
+  display: -ms-flexbox;
+  display: flex;
+  -ms-flex-wrap: wrap;
+  flex-wrap: wrap;
+  margin-left: -5px;
+  margin-right: -5px;
+}
+html.is-ie11 .audit-kpi-strip > .audit-kpi {
+  width: 23%;
+  margin: 0 1% 8px 1%;
+  box-sizing: border-box;
+}
+
+html.is-ie11 .audit-filter-row {
+  display: -ms-flexbox;
+  display: flex;
+}
+html.is-ie11 .audit-filter-row > *:nth-child(1) {
+  -ms-flex: 1 1 auto;
+  flex: 1 1 auto;
+  margin-right: 8px;
+}
+html.is-ie11 .audit-filter-row > *:nth-child(2) {
+  width: 170px;
+  margin-right: 8px;
+}
+html.is-ie11 .audit-filter-row > *:nth-child(3) {
+  width: 170px;
+}
+
 /* ---------- 3. Slide Template Grids -> Flexbox/Table fallbacks ---------- */
 html.is-ie11 .infusion-upper {
   display: -ms-flexbox;
