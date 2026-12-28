@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:standalone": "tsc -b && vite build --mode standalone",
+    "verify:ie11:dist": "node scripts/verify-ie11-es5.mjs dist",
+    "verify:ie11:standalone": "node scripts/verify-ie11-es5.mjs standalone",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -16,11 +18,20 @@
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@babel/core": "^8.1.9",
+    "@babel/preset-env": "^8.1.5",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-legacy": "^6.1.2",
     "@vitejs/plugin-react": "^4.4.1",
+    "autoprefixer": "^10.7.1",
+    "core-js-bundle": "^3.52.0",
+    "postcss-custom-properties": "^15.0.5",
+    "regenerator-runtime": "^0.14.1",
+    "terser": "^5.51.4",
     "typescript": "~5.8.3",
     "vite": "^6.3.5",
-    "vite-plugin-singlefile": "^2.3.0"
+    "vite-plugin-singlefile": "^2.3.0",
+    "whatwg-fetch": "^3.6.20"
   }
 }

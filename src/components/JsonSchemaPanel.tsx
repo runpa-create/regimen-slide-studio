@@ -6,6 +6,7 @@ import {
   type EmeticRisk,
 } from '../utils/aiPrompt';
 import { IconCheck, IconCopy } from './Icons';
+import { copyTextToClipboard } from '../utils/compat';
 
 interface JsonSchemaPanelProps {
   deck: RegimenDeck;
@@ -62,7 +63,7 @@ export const JsonSchemaPanel: React.FC<JsonSchemaPanelProps> = ({
       splitByCourse,
       extraNotes,
     });
-    await navigator.clipboard.writeText(promptText);
+    await copyTextToClipboard(promptText);
     setAiCopied(true);
     setTimeout(() => setAiCopied(false), 2200);
   };
@@ -131,7 +132,7 @@ export const JsonSchemaPanel: React.FC<JsonSchemaPanelProps> = ({
   };
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(draft);
+    await copyTextToClipboard(draft);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };

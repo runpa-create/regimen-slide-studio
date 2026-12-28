@@ -15,6 +15,7 @@ import type {
 } from '../types/regimen';
 import { getFontMeta } from '../data/themes';
 import { parseRichText, resolveRunHex, stripHexHash } from './richText';
+import { downloadBlob } from './compat';
 
 type PptxTextItem = PptxGenJS.TextProps;
 type PptxTableCell = PptxGenJS.TableCell;
@@ -212,7 +213,14 @@ export async function exportDeckToPptx(deck: RegimenDeck): Promise<void> {
     metadata.regimenName || 'regimen'
   }`.replace(/[\\/:*?"<>|\s]+/g, '_');
 
-  await pptx.writeFile({ fileName: `${safeName}.pptx` });
+  const rawOutput = await pptx.write({ outputType: 'blob' });
+  const pptxBlob =
+    rawOutput instanceof Blob
+      ? rawOutput
+      : new Blob([rawOutput as BlobPart], {
+          type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        });
+  downloadBlob(pptxBlob, `${safeName}.pptx`);
 }
 
 /* ==================== 1. Regimen Overview ==================== */

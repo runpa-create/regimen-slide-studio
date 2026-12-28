@@ -93,8 +93,8 @@ export const HOSPITAL_BULK_POLICY_PRESETS: PolicyPreset[] = [
     desc: '点滴スケジュールのルートキープ輸液量を 250mL から 100mL へ一括改訂',
     ruleType: 'text_replace',
     textRule: {
-      findText: '(?<pre>生理食塩液(?:\\}|\\s|\\{u:)*)250mL(?<post>(?:\\}|\\s|\\{u:)*でルートキープ)',
-      replaceText: '$<pre>100mL$<post>',
+      findText: '(生理食塩液(?:\\}|\\s|\\{u:)*)250mL((?:\\}|\\s|\\{u:)*でルートキープ)',
+      replaceText: '$01100mL$2',
       useRegex: true,
     },
     slideKind: 'infusion_schedule',

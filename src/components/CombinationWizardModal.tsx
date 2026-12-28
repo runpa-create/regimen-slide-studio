@@ -23,6 +23,7 @@ import {
   type ExtraSlidePresetKey,
 } from '../utils/combinationEngine';
 import { validateDeckJson } from '../utils/exportPptx';
+import { copyTextToClipboard } from '../utils/compat';
 
 export type CombinationModalInitialTab = 'wizard' | 'ai_diff' | 'modules';
 
@@ -278,7 +279,7 @@ export const CombinationWizardModal: React.FC<CombinationWizardModalProps> = ({
 
   const handleCopyAiPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(aiPromptText);
+      await copyTextToClipboard(aiPromptText);
       setAiCopied(true);
       setTimeout(() => setAiCopied(false), 2000);
     } catch {

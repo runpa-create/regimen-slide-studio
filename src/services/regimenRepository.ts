@@ -2,6 +2,7 @@ import type { RegimenDeck } from '../types/regimen';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { SAMPLE_DECK_LIBRARY } from '../data/hospitalStandards';
 import type { CombinationDrugModule } from '../utils/combinationEngine';
+import { safeStorageGet, safeStorageSet } from '../utils/compat';
 
 export type UserRole = 'admin' | 'editor' | 'viewer';
 
@@ -143,7 +144,7 @@ function seedLocalLibrary(): RegimenRecord[] {
 
 function readLocalRecords(): RegimenRecord[] {
   try {
-    const raw = localStorage.getItem(LOCAL_LIBRARY_KEY);
+    const raw = safeStorageGet(LOCAL_LIBRARY_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -158,7 +159,7 @@ function readLocalRecords(): RegimenRecord[] {
 
 function writeLocalRecords(records: RegimenRecord[]) {
   try {
-    localStorage.setItem(LOCAL_LIBRARY_KEY, JSON.stringify(records));
+    safeStorageSet(LOCAL_LIBRARY_KEY, JSON.stringify(records));
   } catch {
     // Ignore quota
   }
@@ -166,7 +167,7 @@ function writeLocalRecords(records: RegimenRecord[]) {
 
 function readLocalVersions(): Record<string, RegimenVersionRecord[]> {
   try {
-    const raw = localStorage.getItem(LOCAL_VERSIONS_KEY);
+    const raw = safeStorageGet(LOCAL_VERSIONS_KEY);
     if (raw) return JSON.parse(raw);
   } catch {
     // Ignore
@@ -176,7 +177,7 @@ function readLocalVersions(): Record<string, RegimenVersionRecord[]> {
 
 function writeLocalVersions(map: Record<string, RegimenVersionRecord[]>) {
   try {
-    localStorage.setItem(LOCAL_VERSIONS_KEY, JSON.stringify(map));
+    safeStorageSet(LOCAL_VERSIONS_KEY, JSON.stringify(map));
   } catch {
     // Ignore
   }
@@ -403,7 +404,7 @@ export async function listRegimenVersions(
 /* ==================== Bulk Hospital Policy Revision & Rollback ==================== */
 function readLocalBatches(): PolicyBatchRecord[] {
   try {
-    const raw = localStorage.getItem(LOCAL_BATCHES_KEY);
+    const raw = safeStorageGet(LOCAL_BATCHES_KEY);
     if (raw) return JSON.parse(raw);
   } catch {
     // Ignore
@@ -413,7 +414,7 @@ function readLocalBatches(): PolicyBatchRecord[] {
 
 function writeLocalBatches(batches: PolicyBatchRecord[]) {
   try {
-    localStorage.setItem(LOCAL_BATCHES_KEY, JSON.stringify(batches.slice(0, 25)));
+    safeStorageSet(LOCAL_BATCHES_KEY, JSON.stringify(batches.slice(0, 25)));
   } catch {
     // Ignore
   }
@@ -564,7 +565,7 @@ export async function rollbackPolicyBatch(
 /* ==================== Custom Combination Drug Modules (Phase 3) ==================== */
 function readLocalCustomModules(): CombinationDrugModule[] {
   try {
-    const raw = localStorage.getItem(LOCAL_COMBO_MODULES_KEY);
+    const raw = safeStorageGet(LOCAL_COMBO_MODULES_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) return parsed;
@@ -577,7 +578,7 @@ function readLocalCustomModules(): CombinationDrugModule[] {
 
 function writeLocalCustomModules(mods: CombinationDrugModule[]) {
   try {
-    localStorage.setItem(LOCAL_COMBO_MODULES_KEY, JSON.stringify(mods));
+    safeStorageSet(LOCAL_COMBO_MODULES_KEY, JSON.stringify(mods));
   } catch {
     // Ignore quota
   }
