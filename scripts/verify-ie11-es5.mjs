@@ -34,9 +34,15 @@ function verifyStandaloneHtml(filePath) {
     html.includes('saved from url=(0014)about:internet'),
     `${filePath}: missing Mark of the Web (MOTW) comment`
   );
+  const xuaIdx = html.indexOf('http-equiv="X-UA-Compatible"');
+  const charsetIdx = html.indexOf('charset="UTF-8"');
   assert(
-    html.includes('http-equiv="X-UA-Compatible" content="IE=edge"'),
+    xuaIdx !== -1 && html.includes('http-equiv="X-UA-Compatible" content="IE=edge"'),
     `${filePath}: missing X-UA-Compatible IE=edge meta tag`
+  );
+  assert(
+    charsetIdx === -1 || xuaIdx < charsetIdx,
+    `${filePath}: X-UA-Compatible meta tag must appear BEFORE <meta charset> so IE11 Trident does not fall back to documentMode=7`
   );
   assert(
     !/<script[^>]+type=["']module["']/i.test(html),
@@ -84,9 +90,15 @@ function verifyStandaloneHtml(filePath) {
 
 function verifyLegacyDist(distDir) {
   const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  const xuaIdx = indexHtml.indexOf('http-equiv="X-UA-Compatible"');
+  const charsetIdx = indexHtml.indexOf('charset="UTF-8"');
   assert(
-    indexHtml.includes('http-equiv="X-UA-Compatible" content="IE=edge"'),
+    xuaIdx !== -1 && indexHtml.includes('http-equiv="X-UA-Compatible" content="IE=edge"'),
     'dist/index.html: missing X-UA-Compatible IE=edge meta tag'
+  );
+  assert(
+    charsetIdx === -1 || xuaIdx < charsetIdx,
+    'dist/index.html: X-UA-Compatible meta tag must appear BEFORE <meta charset>'
   );
   assert(
     indexHtml.includes('nomodule'),

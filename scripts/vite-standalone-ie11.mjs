@@ -119,8 +119,11 @@ export function standaloneIe11Plugin(options = {}) {
         transpileToEs5(jsCode, jsChunkKey),
       ]);
 
+      const ie11QueueMicrotaskShim =
+        '(function(){if(typeof document!=="undefined"&&document.documentMode&&typeof window.queueMicrotask!=="function"){var q=[],sched=false;var trig=typeof window.setImmediate==="function"?function(f){window.setImmediate(f);}:function(f){window.setTimeout(f,0);};function flush(){sched=false;while(q.length){var fn=q.shift();try{fn();}catch(err){if(q.length&&!sched){sched=true;trig(flush);}window.setTimeout(function(){throw err;},0);return;}}}window.queueMicrotask=function(cb){if(typeof cb!=="function")return;q.push(cb);if(!sched){sched=true;trig(flush);}};}})();';
+
       const combinedScript = escapeInlineScript(
-        `${polyfillsEs5}\n;${appEs5}`
+        `${ie11QueueMicrotaskShim}\n;${polyfillsEs5}\n;${appEs5}`
       );
       const combinedCss = cssParts.join('\n');
 
@@ -129,8 +132,8 @@ export function standaloneIe11Plugin(options = {}) {
         '<!-- saved from url=(0014)about:internet -->',
         '<html lang="ja">',
         '  <head>',
-        '    <meta charset="UTF-8" />',
         '    <meta http-equiv="X-UA-Compatible" content="IE=edge" />',
+        '    <meta charset="UTF-8" />',
         '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
         '    <meta name="google" content="notranslate" />',
         '    <title>Regimen Slide Studio — 抗がん剤プロトコールスライド作成ツール</title>',

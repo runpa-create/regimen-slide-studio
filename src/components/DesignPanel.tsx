@@ -1,6 +1,7 @@
 import React from 'react';
 import type { DeckMetadata, DesignTheme, FontFamilyKey } from '../types/regimen';
 import { FONT_FAMILY_OPTIONS, THEME_PRESETS } from '../data/themes';
+import { isIE11 } from '../utils/compat';
 
 interface DesignPanelProps {
   metadata: DeckMetadata;
@@ -27,6 +28,7 @@ export const DesignPanel: React.FC<DesignPanelProps> = ({
   onChangeMetadata,
   onChangeTheme,
 }) => {
+  const ie11Mode = isIE11();
   const updateTheme = <K extends keyof DesignTheme>(
     key: K,
     value: DesignTheme[K]
@@ -204,18 +206,43 @@ export const DesignPanel: React.FC<DesignPanelProps> = ({
               <label key={key} className="color-field">
                 <span className="color-label">{label}</span>
                 <div className="color-input-wrap">
-                  <input
-                    type="color"
-                    value={val}
-                    onChange={(e) => {
-                      const next = { ...theme, [key]: e.target.value };
-                      if (key === 'badgeBorderColor') {
-                        next.badgeTextColor = e.target.value;
-                      }
-                      onChangeTheme(next);
-                    }}
-                  />
-                  <code>{val.toUpperCase()}</code>
+                  {ie11Mode ? (
+                    <>
+                      <span
+                        className="ie11-color-swatch"
+                        style={{ backgroundColor: val }}
+                      />
+                      <input
+                        type="text"
+                        className="text-input ie11-color-input"
+                        value={val}
+                        maxLength={7}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          const next = { ...theme, [key]: raw };
+                          if (key === 'badgeBorderColor') {
+                            next.badgeTextColor = raw;
+                          }
+                          onChangeTheme(next);
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <input
+                        type="color"
+                        value={val}
+                        onChange={(e) => {
+                          const next = { ...theme, [key]: e.target.value };
+                          if (key === 'badgeBorderColor') {
+                            next.badgeTextColor = e.target.value;
+                          }
+                          onChangeTheme(next);
+                        }}
+                      />
+                      <code>{val.toUpperCase()}</code>
+                    </>
+                  )}
                 </div>
               </label>
             );
