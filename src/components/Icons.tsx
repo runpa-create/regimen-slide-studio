@@ -14,6 +14,8 @@ const baseProps = (size = 16, className?: string) => ({
   strokeWidth: 2,
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
+  focusable: 'false' as const,
+  'aria-hidden': true as const,
   className,
 });
 

@@ -71,9 +71,10 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
     const innerEl = innerRef.current;
     if (!bodyEl || !innerEl) return;
 
-    const availH = bodyEl.clientHeight;
-    const availW = bodyEl.clientWidth;
-    if (availH <= 0 || availW <= 0) return;
+    try {
+      const availH = bodyEl.clientHeight;
+      const availW = bodyEl.clientWidth;
+      if (availH <= 0 || availW <= 0) return;
 
     const measureNatural = (s: number) => {
       innerEl.style.transform = '';
@@ -151,6 +152,9 @@ export const SlideCanvas: React.FC<SlideCanvasProps> = ({
       rawOverflowPx,
       autoFitted: true,
     });
+    } catch {
+      // Never crash React commit phase on legacy browser layout edge cases
+    }
   }, [
     slide,
     manualScale,

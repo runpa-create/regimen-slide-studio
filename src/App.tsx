@@ -57,6 +57,7 @@ import {
 } from './components/SaveAndHistoryModals';
 import { BulkPolicyModal } from './components/BulkPolicyModal';
 import { LayoutAuditModal } from './components/LayoutAuditModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   CombinationWizardModal,
   type CombinationModalInitialTab,
@@ -175,6 +176,16 @@ export default function App() {
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  const handleFitMetrics = useCallback((next: SlideFitMetrics) => {
+    setSlideFitMetrics((prev) =>
+      prev.scale === next.scale &&
+      prev.rawOverflowPx === next.rawOverflowPx &&
+      prev.autoFitted === next.autoFitted
+        ? prev
+        : next
+    );
   }, []);
 
   // Initialize Supabase Auth listener
@@ -538,7 +549,13 @@ export default function App() {
         `共有フォルダ「${res.folderName}」に接続しました（${res.regimenCount}件読込）`
       );
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (
+        err &&
+        typeof err === 'object' &&
+        (err as { name?: string }).name === 'AbortError'
+      ) {
+        return;
+      }
       showToast(
         `フォルダ接続エラー: ${err instanceof Error ? err.message : '失敗'}`
       );
@@ -557,7 +574,13 @@ export default function App() {
         `前回の共有フォルダ「${res.folderName}」に再接続しました（${res.regimenCount}件）`
       );
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (
+        err &&
+        typeof err === 'object' &&
+        (err as { name?: string }).name === 'AbortError'
+      ) {
+        return;
+      }
       showToast(
         `再接続エラー: ${err instanceof Error ? err.message : 'フォルダを選び直してください'}`
       );
@@ -1093,7 +1116,7 @@ export default function App() {
                   slideIndex={safeIndex}
                   totalSlides={deck.slides.length}
                   showGuides={showGuides}
-                  onFitMetrics={setSlideFitMetrics}
+                  onFitMetrics={handleFitMetrics}
                 />
               </div>
             </div>
@@ -1178,37 +1201,39 @@ export default function App() {
               </button>
             </div>
 
-            {inspectorTab === 'edit' && (
-              <SlideEditorPanel
-                slide={activeSlide}
-                onChange={handleUpdateSlide}
-                onDuplicateForNextCourse={handleDuplicateForNextCourse}
-              />
-            )}
-            {inspectorTab === 'design' && (
-              <DesignPanel
-                metadata={deck.metadata}
-                theme={deck.theme}
-                onChangeMetadata={handleUpdateMetadata}
-                onChangeTheme={handleUpdateTheme}
-              />
-            )}
-            {inspectorTab === 'json' && (
-              <JsonSchemaPanel
-                deck={deck}
-                activeSlide={activeSlide}
-                onApplySlide={(updated) => {
-                  handleUpdateSlide(updated);
-                  showToast('スライドJSONを反映しました');
-                }}
-                onApplyDeck={(nextDeck) => {
-                  setDeck(nextDeck);
-                  setHasUnsavedChanges(true);
-                  setActiveIndex(0);
-                  showToast('デッキJSON全体を反映しました');
-                }}
-              />
-            )}
+            <ErrorBoundary key={inspectorTab} label="右パネル">
+              {inspectorTab === 'edit' && (
+                <SlideEditorPanel
+                  slide={activeSlide}
+                  onChange={handleUpdateSlide}
+                  onDuplicateForNextCourse={handleDuplicateForNextCourse}
+                />
+              )}
+              {inspectorTab === 'design' && (
+                <DesignPanel
+                  metadata={deck.metadata}
+                  theme={deck.theme}
+                  onChangeMetadata={handleUpdateMetadata}
+                  onChangeTheme={handleUpdateTheme}
+                />
+              )}
+              {inspectorTab === 'json' && (
+                <JsonSchemaPanel
+                  deck={deck}
+                  activeSlide={activeSlide}
+                  onApplySlide={(updated) => {
+                    handleUpdateSlide(updated);
+                    showToast('スライドJSONを反映しました');
+                  }}
+                  onApplyDeck={(nextDeck) => {
+                    setDeck(nextDeck);
+                    setHasUnsavedChanges(true);
+                    setActiveIndex(0);
+                    showToast('デッキJSON全体を反映しました');
+                  }}
+                />
+              )}
+            </ErrorBoundary>
           </aside>
         </div>
       )}

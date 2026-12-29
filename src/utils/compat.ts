@@ -108,8 +108,9 @@ export function downloadBlob(blob: Blob, fileName: string): void {
 /**
  * Cross-browser clipboard copy helper supporting navigator.clipboard,
  * IE11 window.clipboardData, and document.execCommand('copy').
+ * Never throws on IE11 restricted security zones; returns true if copied.
  */
-export async function copyTextToClipboard(text: string): Promise<void> {
+export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (
     typeof navigator !== 'undefined' &&
     navigator.clipboard &&
@@ -117,7 +118,7 @@ export async function copyTextToClipboard(text: string): Promise<void> {
   ) {
     try {
       await navigator.clipboard.writeText(text);
-      return;
+      return true;
     } catch {
       // Fall through to legacy copy methods
     }
@@ -127,26 +128,34 @@ export async function copyTextToClipboard(text: string): Promise<void> {
     clipboardData?: { setData: (format: string, data: string) => boolean };
   };
   if (ieWindow.clipboardData && typeof ieWindow.clipboardData.setData === 'function') {
-    if (ieWindow.clipboardData.setData('Text', text)) {
-      return;
+    try {
+      if (ieWindow.clipboardData.setData('Text', text)) {
+        return true;
+      }
+    } catch {
+      // Fall through to execCommand fallback if IE11 zone denies clipboardData
     }
   }
 
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.top = '-9999px';
-  textarea.style.left = '-9999px';
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
   try {
-    document.execCommand('copy');
-  } finally {
-    if (textarea.parentNode) {
-      textarea.parentNode.removeChild(textarea);
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    try {
+      return Boolean(document.execCommand('copy'));
+    } finally {
+      if (textarea.parentNode) {
+        textarea.parentNode.removeChild(textarea);
+      }
     }
+  } catch {
+    return false;
   }
 }
 

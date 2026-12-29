@@ -58,6 +58,108 @@
     };
   }
 
+  // Node.prototype.contains fallback for IE11
+  // In IE11, HTMLElement.prototype.contains exists, but SVGElement, Document,
+  // DocumentFragment, and Text nodes lack .contains() — React 19 calls node.contains()
+  // directly during focus/unmount handling, which throws and freezes the React tree!
+  if (
+    typeof Node !== 'undefined' &&
+    Node.prototype &&
+    typeof Node.prototype.contains !== 'function'
+  ) {
+    Node.prototype.contains = function containsPolyfill(other: Node | null): boolean {
+      if (!other) return false;
+      if (this === other) return true;
+      if (typeof this.compareDocumentPosition === 'function') {
+        return Boolean(this.compareDocumentPosition(other) & 16);
+      }
+      var cur: Node | null = other;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    };
+  }
+
+  // Ensure Document.prototype.contains & SVGElement.prototype.contains exist on IE11
+  var containsTargets: unknown[] = [
+    typeof Document !== 'undefined' ? Document.prototype : null,
+    typeof DocumentFragment !== 'undefined' ? DocumentFragment.prototype : null,
+    typeof SVGElement !== 'undefined' ? SVGElement.prototype : null,
+  ];
+  for (var cIdx = 0; cIdx < containsTargets.length; cIdx++) {
+    var cProto = containsTargets[cIdx] as { contains?: (n: Node | null) => boolean } | null;
+    if (cProto && typeof cProto.contains !== 'function' && typeof Node !== 'undefined' && Node.prototype.contains) {
+      try {
+        cProto.contains = Node.prototype.contains;
+      } catch {
+        // Ignore read-only prototype
+      }
+    }
+  }
+
+  // Node.prototype.isConnected fallback (used by React 19 & libraries)
+  if (
+    typeof Node !== 'undefined' &&
+    Node.prototype &&
+    !('isConnected' in Node.prototype)
+  ) {
+    try {
+      Object.defineProperty(Node.prototype, 'isConnected', {
+        configurable: true,
+        get: function isConnectedGetter(this: Node) {
+          var doc = this.ownerDocument || (this.nodeType === 9 ? this : null);
+          if (!doc) return false;
+          if (typeof doc.contains === 'function') {
+            return doc.contains(this);
+          }
+          var root: Node = this;
+          while (root.parentNode) {
+            root = root.parentNode;
+          }
+          return root === doc;
+        },
+      });
+    } catch {
+      // Ignore if defineProperty fails
+    }
+  }
+
+  // SVGElement.prototype.blur / focus / parentElement fallbacks for IE11
+  // In IE11, <svg> can become document.activeElement on click, and React 19 calls
+  // activeElement.blur() during unmount — throwing if SVGElement lacks .blur().
+  if (typeof SVGElement !== 'undefined' && SVGElement.prototype) {
+    var svgProto = SVGElement.prototype as unknown as {
+      blur?: () => void;
+      focus?: () => void;
+      parentElement?: Element | null;
+    };
+    if (typeof svgProto.blur !== 'function') {
+      svgProto.blur = function svgBlurNoop() {
+        // No-op on IE11 SVGElement
+      };
+    }
+    if (typeof svgProto.focus !== 'function') {
+      svgProto.focus = function svgFocusNoop() {
+        // No-op on IE11 SVGElement
+      };
+    }
+    if (!('parentElement' in SVGElement.prototype)) {
+      try {
+        Object.defineProperty(SVGElement.prototype, 'parentElement', {
+          configurable: true,
+          get: function svgParentElementGetter(this: Node) {
+            var p = this.parentNode;
+            return p && p.nodeType === 1 ? p : null;
+          },
+        });
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
   // Node.prototype.getRootNode fallback (used by React 19)
   if (
     typeof Node !== 'undefined' &&
@@ -104,6 +206,35 @@
         return null;
       };
     }
+  }
+
+  // Element.prototype.toggleAttribute fallback for IE11
+  if (
+    typeof Element !== 'undefined' &&
+    Element.prototype &&
+    typeof Element.prototype.toggleAttribute !== 'function'
+  ) {
+    Element.prototype.toggleAttribute = function toggleAttributePolyfill(
+      this: Element,
+      name: string,
+      force?: boolean
+    ) {
+      var has = this.hasAttribute(name);
+      if (force === undefined) {
+        if (has) {
+          this.removeAttribute(name);
+          return false;
+        }
+        this.setAttribute(name, '');
+        return true;
+      }
+      if (force) {
+        if (!has) this.setAttribute(name, '');
+        return true;
+      }
+      if (has) this.removeAttribute(name);
+      return false;
+    };
   }
 
   // ChildNode.remove() fallback for IE11

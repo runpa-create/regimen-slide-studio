@@ -5,13 +5,16 @@ import './styles/app.css';
 import './styles/slide.css';
 import './styles/ie11.css';
 import App from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 function mountApp() {
   const rootEl = document.getElementById('root');
   if (!rootEl) return;
   createRoot(rootEl).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary label="アプリ全体">
+        <App />
+      </ErrorBoundary>
     </StrictMode>
   );
 }

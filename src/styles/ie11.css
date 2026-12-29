@@ -22,13 +22,26 @@ html.is-ie11 .studio-workspace {
 }
 
 html.is-ie11 .slide-rail {
+  display: block;
   width: 206px;
   min-width: 206px;
   max-width: 206px;
   -ms-flex-negative: 0;
   flex-shrink: 0;
   height: 100%;
+  overflow: hidden;
+}
+
+html.is-ie11 .rail-header {
+  height: 46px;
+  box-sizing: border-box;
+}
+
+html.is-ie11 .rail-list {
+  display: block;
+  height: calc(100% - 46px);
   overflow-y: auto;
+  box-sizing: border-box;
 }
 
 html.is-ie11 .stage-area {
@@ -40,6 +53,7 @@ html.is-ie11 .stage-area {
 }
 
 html.is-ie11 .inspector-pane {
+  display: block;
   width: 338px;
   min-width: 338px;
   max-width: 338px;
@@ -49,27 +63,113 @@ html.is-ie11 .inspector-pane {
   overflow: hidden;
 }
 
-/* ---------- 2. App UI Grids -> Flexbox fallbacks ---------- */
+/* Fix IE11 Flexbug #1/#3: avoid nested column flex on scrollable inspector & JSON/AI panel */
 html.is-ie11 .inspector-tabs {
   display: -ms-flexbox;
   display: flex;
+  height: 42px;
+  box-sizing: border-box;
 }
 html.is-ie11 .inspector-tabs > button {
   -ms-flex: 1 1 33.333%;
   flex: 1 1 33.333%;
+  height: 42px;
+  box-sizing: border-box;
 }
+
+html.is-ie11 .inspector-pane > .inspector-scroll {
+  display: block;
+  height: calc(100% - 42px);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+html.is-ie11 .json-panel {
+  display: block;
+  height: calc(100% - 42px);
+  overflow-y: auto;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+html.is-ie11 .json-panel .inspector-scroll {
+  display: block;
+  height: auto;
+  overflow: visible;
+  padding: 0;
+  margin-top: 10px;
+}
+
+html.is-ie11 .json-panel .panel-section {
+  display: block;
+  margin-bottom: 14px;
+}
+
+html.is-ie11 .json-panel .field-row {
+  display: block;
+  margin-bottom: 9px;
+}
+
+html.is-ie11 .json-panel .field-label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+html.is-ie11 .json-panel .json-textarea {
+  display: block;
+  width: 100%;
+  min-height: 220px;
+  height: 280px;
+  margin-top: 10px;
+  box-sizing: border-box;
+}
+
+html.is-ie11 .json-panel .inspector-scroll .json-textarea {
+  height: 170px;
+  min-height: 160px;
+  margin-top: 0;
+}
+
+html.is-ie11 .json-actions {
+  display: -ms-flexbox;
+  display: flex;
+  margin-top: 10px;
+}
+
+html.is-ie11 .json-actions > * + * {
+  margin-left: 8px;
+}
+
+/* ---------- 2. App UI Grids -> Flexbox fallbacks ---------- */
 
 html.is-ie11 .segmented-control {
   display: -ms-flexbox;
   display: flex;
+  margin-bottom: 10px;
 }
 html.is-ie11 .segmented-control > button {
-  -ms-flex: 1 1 0%;
-  flex: 1 1 0%;
+  -ms-flex: 1 1 33.333%;
+  flex: 1 1 33.333%;
   margin-right: 3px;
 }
 html.is-ie11 .segmented-control > button:last-child {
   margin-right: 0;
+}
+
+html.is-ie11 .toggle-item {
+  display: block;
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+html.is-ie11 .toggle-item input[type='checkbox'] {
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+html.is-ie11 .inspector-pane button svg,
+html.is-ie11 .studio-topbar button svg,
+html.is-ie11 .slide-rail button svg {
+  pointer-events: none;
 }
 
 html.is-ie11 .drug-edit-grid,

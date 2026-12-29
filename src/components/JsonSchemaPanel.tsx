@@ -43,6 +43,7 @@ export const JsonSchemaPanel: React.FC<JsonSchemaPanelProps> = ({
   const [aiPasteText, setAiPasteText] = useState('');
   const [aiNotesPreview, setAiNotesPreview] = useState('');
   const [aiCopied, setAiCopied] = useState(false);
+  const [manualPromptFallback, setManualPromptFallback] = useState('');
 
   useEffect(() => {
     setError(null);
@@ -54,18 +55,31 @@ export const JsonSchemaPanel: React.FC<JsonSchemaPanelProps> = ({
   }, [mode, activeSlide, deck]);
 
   const handleCopyPrompt = async () => {
-    const promptText = buildAiExtractionPrompt({
-      protocolNumber,
-      regimenName,
-      cancerType,
-      emeticRisk,
-      routeKeepPolicy,
-      splitByCourse,
-      extraNotes,
-    });
-    await copyTextToClipboard(promptText);
-    setAiCopied(true);
-    setTimeout(() => setAiCopied(false), 2200);
+    try {
+      const promptText = buildAiExtractionPrompt({
+        protocolNumber,
+        regimenName,
+        cancerType,
+        emeticRisk,
+        routeKeepPolicy,
+        splitByCourse,
+        extraNotes,
+      });
+      const ok = await copyTextToClipboard(promptText);
+      if (ok) {
+        setManualPromptFallback('');
+        setAiCopied(true);
+        setTimeout(() => setAiCopied(false), 2200);
+      } else {
+        setManualPromptFallback(promptText);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `プロンプト生成エラー: ${err.message}`
+          : 'プロンプトのコピーに失敗しました。'
+      );
+    }
   };
 
   const handleApplyAiPaste = () => {
@@ -132,9 +146,17 @@ export const JsonSchemaPanel: React.FC<JsonSchemaPanelProps> = ({
   };
 
   const handleCopy = async () => {
-    await copyTextToClipboard(draft);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      const ok = await copyTextToClipboard(draft);
+      if (ok) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1800);
+      } else {
+        setError('自動コピーが制限されています。下のテキスト欄を選択して Ctrl+C でコピーしてください。');
+      }
+    } catch {
+      setError('自動コピーに失敗しました。下のテキスト欄から手動でコピーしてください。');
+    }
   };
 
   return (
@@ -253,6 +275,21 @@ export const JsonSchemaPanel: React.FC<JsonSchemaPanelProps> = ({
                   : 'AI用マスタープロンプトをコピー'}
               </span>
             </button>
+
+            {manualPromptFallback && (
+              <div style={{ marginTop: 8 }}>
+                <div className="field-label" style={{ marginBottom: 4, color: '#b45309' }}>
+                  自動コピーが制限されたため、下を選択して Ctrl+C でコピーしてください：
+                </div>
+                <textarea
+                  className="json-textarea"
+                  style={{ minHeight: 110, height: 110 }}
+                  readOnly
+                  value={manualPromptFallback}
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </div>
+            )}
           </section>
 
           <section className="panel-section">
